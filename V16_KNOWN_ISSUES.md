@@ -5,8 +5,7 @@ Classifications: **CONFIRMED** (observed here or source-verified in v16.62.2) ·
 
 ## 1. CONFIRMED
 
-1. **No runtime validation on Frappe v16.62.2 has been performed anywhere yet.**
-   Every v16 conclusion in these docs is source-verified against the v16.62.2 tag plus static/unit checks. The app has never booted under v16. Calling this production-ready before the WP10 staging matrix passes would be fabrication. *(Discovery method: inspection + executed unit/static checks only.)*
+1. **CI on PR #3 validated the app on a fresh, empty v16.62.2 site** (install, `bench build`, `run-tests` — all green; see `V16_TEST_REPORT.md` §1.7). It has **not** been validated against a migrated v15 production clone, in a browser, or with real data. Calling this production-ready before the WP10 staging matrix passes would be fabrication. *(Discovery method: inspection + executed unit/static checks + GitHub Actions run 47212198828.)*
 2. **`browser-layout.test.cjs` is skipped in this workspace** (`CHROMIUM_PATH` unset). The Chromium fixture asserts real flex/grid rendering of a hand-written v16 markup fixture once a binary is provided; until someone runs it, wide-list rendering is **not** validated even at fixture level.
 3. **Frappe integration tests have not executed** anywhere (no v16 bench/site/DB in this environment). The rewritten `IntegrationTestCase` files are compile-checked only.
 4. **`bench build` has not been executed.** esbuild bundle synthesis passed, but the v16 asset pipeline (hashing, manifest, CSP/`script-src`, RTL emission) is unverified.

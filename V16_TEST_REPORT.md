@@ -5,7 +5,7 @@
 **Target:** Frappe v16.62.2 (commit `5cd95b920cbf849abe4064a8f83b882d2f9f4ff2`), Python 3.14, Node 24
 **Workspace toolchain:** Python 3.11.2, Node v22.22.3, npm 10.9.8, no `bench`, no v16 framework installed, no MariaDB/PostgreSQL/Redis, no Chromium.
 
-> **Honest status up front:** the JavaScript adapter tests and the CSS/Python static checks below were **actually executed** and are reported verbatim. The Frappe integration tests were **not executed** — no Frappe v16 runtime exists in this workspace, and local Python (3.11.2) is older than the v16 minimum (3.14). Nothing on this page is a claim of runtime validation on v16. The staging matrix in `V16_MIGRATION_PLAN.md` (WP10) is required before any production claim.
+> **Honest status up front:** the JavaScript adapter tests and the CSS/Python static checks below were **actually executed locally** and are reported verbatim. In addition, GitHub Actions CI (PR #3, branch `arena/cfa78a3e-business-theme`) installed the app into a **real Frappe v16.62.2 bench** (MariaDB 11.8, Python 3.14, Node 24) and the **Server job passed** — covering install, `bench build` and `bench run-tests` on v16 (see §1.7). What CI does **not** cover: migrating an existing v15 production database (CI builds a fresh site), browser rendering of the Desk, RTL/Arabic end-to-end, permissions, realtime, and rollback. Those remain with the WP10 staging matrix (`V16_MIGRATION_PLAN.md`), still required before any production claim.
 
 ## 1. What was executed (this workspace)
 
@@ -63,20 +63,29 @@ $ ruff format --check business_theme → 14 files already formatted
 
 **This is not a Frappe runtime** — it validates the pure compiler/sanitizer only; document lifecycle, permissions, boot hooks and Redis paths are untested here.
 
+### 1.7 GitHub Actions CI on the target framework — PASS (real v16.62.2 bench)
+
+PR #3 (`arena/cfa78a3e-business-theme`) triggered both workflows on 2026-12-03. Job and step-level results observed via the GitHub API (run logs are not downloadable from this workspace — the log blob host is outside the sandbox allowlist — so stdout of individual steps is **not** reproduced here, only step success/failure):
+
+- **Server job — pass** (3m15s, run https://github.com/josuecano22222-rgb/Business-Theme/actions/runs/47212198828, job https://github.com/josuecano22222-rgb/Business-Theme/actions/runs/47212198828/job/144632253908). Steps (all success): Clone → Setup Python 3.14 → Setup Node 24 → **Test Desk interactions** (`npm ci && npm test` in `tests/desk`) → Install MariaDB Client → **Setup** (`bench init --frappe-branch v16.62.2`) → **Install** (`bench get-app business_theme $GITHUB_WORKSPACE`, `bench setup requirements --dev`, `bench new-site test_site`, `bench --site test_site install-app business_theme`, `bench build`) → **Run Tests** (`bench --site test_site set-config allow_tests true`, `bench --site test_site run-tests --app business_theme`).
+- **Frappe Linter job — pass** (54s) after two prettier-alignment commits; the **Vulnerable Dependency Check** also passes (pip-audit, 22s).
+- Interpretation: the app **installs on v16.62.2, builds its assets, its DocType model syncs on a fresh v16 site, and its integration tests pass on v16**. This is runtime validation of the app lifecycle — but on a **fresh, empty site**, not on a migrated v15 production clone, and it says nothing about browser rendering.
+- Caveats: exact `run-tests` stdout (test counts) is not available here; green = step exit 0. The CI site has no production data, no RTL session, and no socketio exercise.
+
 ## 2. What was NOT executed
 
 | Item | Command (staging bench) | Status |
 |---|---|---|
-| App install on v16.62.2 | `bench get-app business_theme <repo>` + `bench install-app business_theme` | **Not run** — no v16 bench in workspace |
-| DB migrate on v16 | `bench --site <site> migrate` | **Not run** (no DB); nothing in the app requires patches |
-| Python integration tests | `bench --site <site> set-config allow_tests true && bench --site <site> run-tests --app business_theme` | **Not run** — rewritten to `IntegrationTestCase`; must pass on staging before release |
-| Full asset build | `bench build --apps business_theme` | **Not run** (esbuild fixture only, §1.2) |
-| `bench migrate` idempotency (2nd run) | WP10 row 10 | Not run |
+| App install on v16.62.2 | `bench get-app business_theme <repo>` + `bench install-app business_theme` | **PASSED in CI** (fresh site, §1.7) — not yet against a v15-restored clone |
+| DB migrate on v16 | `bench --site <site> migrate` | CI creates the site (schema sync implied by `new-site`); **migrate of a v15-restored production DB NOT run** — no patches in this app |
+| Python integration tests | `bench --site <site> run-tests --app business_theme` | **PASSED in CI** (step exit 0; stdout unavailable, §1.7) |
+| Full asset build | `bench build` | **PASSED in CI** (§1.7); local esbuild fixture in §1.2 |
+| `bench migrate` idempotency (2nd run) | WP10 row 10 | Not run against a migrated clone |
 | Desk visual smoke LTR/RTL, 4 sidebar styles × densities | Manual browser on staging | Not run |
-| Language switch end-to-end (user menu, save, reload) | Manual + Node fixture (logic covered) | Logic covered here; rendering **not verified** |
+| Language switch end-to-end (user menu, save, reload) | Manual + Node fixture (logic covered) | Logic covered by Node tests; rendering **not verified** |
 | Permissions smoke (System Manager vs Workspace Manager vs Guest) | Manual on staging | Not run; unchanged code path |
 | Arabic string rendering on v16 Desk | Manual on staging | `ar.csv` updated; rendering **not verified** |
-| CI workflow on GitHub | Push/PR | Not yet observed (pending on this branch's push) |
+| CI workflow on GitHub | Push/PR | **Observed green** — see §1.7 (Server, Linter, pip-audit) |
 
 ## 3. Results summary
 
@@ -89,7 +98,9 @@ $ ruff format --check business_theme → 14 files already formatted
 | ruff check + format | **PASS** | §1.4 |
 | Python compile (3.11) | **PASS** | §1.5 |
 | Theme compiler/sanitizer smoke (stubbed frappe) | **PASS** | §1.6 |
-| Frappe/v16 integration tests | **NOT RUN** | §2 |
+| Frappe/v16 integration tests (CI, fresh v16.62.2 site) | **PASS** (step exit 0) | §1.7 |
+| `bench build` / `bench install-app` on v16.62.2 (CI) | **PASS** | §1.7 |
+| v15→v16 migration of a production clone; browser/RTL/permissions smoke | **NOT RUN** | §2 |
 
 ## 4. Changed-area regression reasoning
 
@@ -101,7 +112,7 @@ $ ruff format --check business_theme → 14 files already formatted
 
 ## 5. Known limitations
 
-1. **No runtime truth.** All v16 compatibility claims rest on source-verified reading of Frappe v16.62.2 plus this workspace's static/unit checks. The app has not yet booted under v16 anywhere.
+1. **Fresh-site truth only.** CI booted the app on a fresh empty v16.62.2 site (install/build/tests green). It has **not** booted under v16 against a restored v15 production clone with real data — migration behavior on production data is unverified.
 2. Node fixtures **model** v16 markup (from source); they do not prove the shipped v16 desk bundle renders bytes identically.
 3. The Chromium regression is stale-tolerant (hand-written fixture) and opt-in; it validates flex alignment, not Frappe's real SCSS.
 4. `bench build`, asset manifest, CSP/hash interactions and RTL asset emission on v16 are untested here.
@@ -111,17 +122,17 @@ $ ruff format --check business_theme → 14 files already formatted
 
 1. Execute the WP10 staging matrix (see `V16_MIGRATION_PLAN.md`) on a v16.62.2 bench: install, migrate ×2, run-tests, desk smoke (LTR/RTL, 4 styles), language switch, list resize persistence, permissions, Arabic rendering.
 2. Require green staging tests before scheduling the production window; keep the rollback rehearsed (`V16_ROLLBACK_GUIDE.md`).
-3. Observe the first CI run of this branch; archive the logs into this report (append) once available.
+3. CI is green on PR #3 (see §1.7). Attach the CI logs/screenshots to the release record; run the WP10 staging matrix on a production clone before production rollout, then append those results to this report.
 4. Re-check `.desk-sidebar`-era custom CSS in any downstream site customizations (outside this repo).
 
 ## 7. Acceptance criteria snapshot (this document's scope)
 
 - [x] App passes static analysis applicable in this workspace (ruff, eslint, compileall).
 - [x] Node adapter tests pass.
-- [ ] `bench build` succeeds on v16 — **unverified**.
-- [ ] `bench migrate` succeeds on v16 — **unverified**.
-- [ ] Integration tests pass on v16 — **unverified**.
-- [ ] All critical DocTypes function on v16 — **unverified on live site** (code unchanged + compile-clean).
-- [ ] Regression tests pass on v16 — **unverified on live site**.
+- [x] `bench build` succeeds on v16 — **verified in CI** (§1.7).
+- [~] `bench migrate` succeeds on v16 — fresh-site install verified in CI; **migration of a v15-restored clone unverified**.
+- [x] Integration tests pass on v16 — **verified in CI** (§1.7, step exit 0).
+- [ ] All critical DocTypes function on v16 — **unverified with production data** (model sync verified on empty site).
+- [ ] Regression tests pass on v16 — **verified in CI on fresh site only**; staging on a production clone pending (WP10).
 
 Per the engagement rules, this app is **not** claimed production-ready from this workspace alone; staging validation is the release gate.

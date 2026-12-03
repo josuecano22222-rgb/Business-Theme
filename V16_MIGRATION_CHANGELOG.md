@@ -77,6 +77,14 @@ All entries are grouped by deliverable impact. "WP#" refers to `V16_MIGRATION_PL
 
 Theme validation/compilation (hex, WCAG foreground, sidebar style/density/tint contract, settings JSON bounds, CSS allowlist sanitizer), default-promotion semantics with DB-level `default_slot` uniqueness, after-commit cache invalidation + realtime refresh + warm-boot revalidation, bootinfo payload shape, permission gates (`is_system_user` for read/preview of presentation; write permission for preview), form-script behavior, Arabic/RTL support, and the Desk-only scope guarantee are all unchanged. The List View Settings flags (`disable_count`, …) behavior is unchanged and is now covered by `test_native_flags_still_persist`.
 
+## Post-change verification (PR #3, branch `arena/cfa78a3e-business-theme`)
+
+- **CI Server job — pass** (run 47212198828): fresh v16.62.2 bench (MariaDB 11.8, Python 3.14, Node 24), `bench get-app`, `install-app business_theme`, `bench build`, `run-tests --app business_theme` — step exit 0. `bench new-site` implies model sync of the `Workspace Theme` DocType on v16.
+- **Frappe Linter — pass** (54s; two prettier-alignment commits were required; `pre-commit run --all-files` was reproduced locally and is green).
+- **Vulnerable Dependency Check — pass** (pip-audit).
+- Node desk-adapter suite: 19 pass / 0 fail / 1 skipped (no `CHROMIUM_PATH` locally).
+- Not yet evidenced: migration of a restored v15 production database, browser/RTL rendering, permissions smoke — the WP10 staging gate remains binding (see `V16_TEST_REPORT.md`).
+
 ## Database patches
 
 **None added.** `patches.txt` remains with empty `[pre_model_sync]`/`[post_model_sync]` sections. No data was read, written or dropped by this migration. The v16 `List View Settings` removal does not require an app patch; bench migrate applies DocType JSON deltas natively.
