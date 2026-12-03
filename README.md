@@ -1,12 +1,13 @@
 # Business Theme · Workspace Theme Engine
 
-A Desk theme app for **Frappe v15.126.1 (version-15)**, including ERPNext sites on that framework. A System Manager designs a theme once; English and Arabic users see the same design in their own language and reading direction. The app does not change the website, login page, print formats or Frappe core.
+A Desk theme app for **Frappe v16.62.2** (target release, `version-16` line), including ERPNext sites on that framework.
+It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A System Manager designs a theme once; English and Arabic users see the same design in their own language and reading direction. The app does not change the website, login page, print formats or Frappe core.
 
 [Implementation handoff: complete JSON, Python and JavaScript code blocks](docs/workspace-theme.md)
 
 ## Install on a bench
 
-Start in **this checkout**, outside an existing v15 bench. Use your bench directory and actual site name below. `--soft-link` lets Bench use the files in the checkout, including local changes.
+Start in **this checkout**, outside an existing v16 bench. Use your bench directory and actual site name below. `--soft-link` lets Bench use the files in the checkout, including local changes.
 
 ```bash
 THEME_SRC="$PWD"
@@ -23,7 +24,7 @@ For an existing installation, update the checkout, run `bench setup requirements
 
 ## Use it
 
-1. As **System Manager**, open **Workspace Theme** in the Desk search bar (or `/app/workspace-theme`) and create a record. Give it a unique name and pick a primary color.
+1. As **System Manager**, open **Workspace Theme** in the Desk search bar (or `/desk/workspace-theme`) and create a record. Give it a unique name and pick a primary color.
 2. Choose **Minimal**, **Glassmorphism**, **Floating** or **Expanded**. The density choices follow the style. Glassmorphism and Floating also accept a sidebar tint; blank inherits the primary color.
 3. Click **Preview Theme**, even before the first save. Navigate to a Workspace to inspect real widgets and sidebar items. **End Preview** restores the latest saved default. A preview affects only this tab; it never writes a document, user preference or shared cache.
 4. Check **Default Desk Theme** and save to publish. Saving an unchecked theme keeps it available without activating it. Unchecking or deleting the last default restores the built-in Minimal theme. Saving also ends a local preview.
@@ -61,7 +62,7 @@ When porting to a different app, the pattern is `apps/<app>/<app>/<module_slug>/
 
 - **Persistence:** `autoname: field:theme_name` names the record. Promotion clears the previous default in the same DB transaction. A hidden unique `default_slot` contains `active` for the default and SQL `NULL` for every other record. Even concurrent first-time promotions cannot commit two defaults. A manager who encounters a concurrent write conflict should reload and retry.
 - **Compilation:** [theme.py](business_theme/theme.py) is the single validation path for saving, boot and preview. It normalizes six-digit hex colors, checks style-dependent options, bounds JSON pixel values and reconstructs allowed CSS rules. It computes a contrasting black or white primary-button foreground. The Desk payload contains only `sidebar_style`, `variables` and scoped `custom_css`, not the admin document.
-- **Delivery:** [hooks.py](business_theme/hooks.py) registers `extend_bootinfo`. Frappe calls it even on warm per-user boots. `frappe.boot.business_theme` contains the active presentation and the sidebar option table. The compiled result is cached in site-prefixed Redis and matched against the active row's name and modification timestamp. A committed update or deletion drops just the compiled entry and v15's per-user `bootinfo` hash, **not login sessions**. A Desk realtime notification refreshes connected clients; without Socket.IO the next boot still picks up the change.
+- **Delivery:** [hooks.py](business_theme/hooks.py) registers `extend_bootinfo`. Frappe calls it even on warm per-user boots. `frappe.boot.business_theme` contains the active presentation and the sidebar option table. The compiled result is cached in site-prefixed Redis and matched against the active row's name and modification timestamp. A committed update or deletion drops just the compiled entry and the per-user `bootinfo` hash, **not login sessions**. A Desk realtime notification refreshes connected clients; without Socket.IO the next boot still picks up the change.
 - **Assets:** `bench build` discovers the `*.bundle.js` and `*.bundle.css` entries, writes hashed files and registers the CSS/RTL-CSS and JS in Frappe's asset manifests. `app_include_css` and `app_include_js` load them on Desk. Frappe loads the same-named DocType form script separately and automatically. Changing a theme record requires **no asset rebuild**.
 - **Rendering:** the [Desk runtime](business_theme/public/js/business_theme.bundle.js) sets `lang`/`dir` from `frappe.boot.lang`, mirrors direction on the body, and applies `--bt-*` variables with `style.setProperty`. Custom rules use one replaceable `<style>` node with `textContent`. The [stylesheet](business_theme/public/css/business_theme.bundle.css) uses logical edges and Frappe's surface tokens, preserving dark mode and the mobile drawer. InterVariable comes from Frappe; the Arabic subset of Cairo is served locally. DocType labels/select options use Frappe's native translation, and all additional messages use `__()` / `_()` and the [Arabic catalog](business_theme/translations/ar.csv).
 
@@ -90,10 +91,10 @@ Both methods are in `business_theme.business_theme.doctype.workspace_theme.works
 
 ```css
 .widget { border-radius: 18px; padding-block: 12px; }
-.desk-sidebar { border-color: var(--bt-primary); }
+.desk-sidebar { border-color: var(--bt-primary); } /* editor keyword; emitted as .body-sidebar on v16 */
 ```
 
-- Targets: `.widget`, `.widget-title`, `.desk-sidebar`, `.standard-sidebar-item`, `.page-head`, `.navbar`. Comma-separated lists of these exact selectors are supported.
+- Targets: `.widget`, `.widget-title`, `.desk-sidebar`, `.standard-sidebar-item`, `.page-head`, `.navbar`. Comma-separated lists of these exact selectors are supported. On Frappe v16, `.desk-sidebar` is the editor keyword for the Desk navigation panel and compiles to the `.body-sidebar` class that v16 renders; `.standard-sidebar-item` compiles inside it. Saved v15 themes keep validating unchanged.
 - `color`, `background-color`, `border-color`: `#RGB`, `#RRGGBB`, `transparent`, `currentcolor`, `var(--bt-primary)` or `var(--bt-sidebar-tint)`.
 - `border-radius`, `padding-inline`, `padding-block`, `margin-block-start`: a single value of `0` or 0–64px. `font-weight`: 400, 500, 600 or 700.
 - The server parses, validates and reserializes the rules before **either** preview or save. No URLs, at-rules, HTML, arbitrary functions, custom selectors or `!important`. The limit is 8192 characters. Use the version-controlled CSS bundle for broader changes.
@@ -107,7 +108,7 @@ bench --site test_theme set-config allow_tests true
 bench --site test_theme run-tests --app business_theme
 ```
 
-Desk DOM tests (Node 18+, from this checkout): `npm ci --prefix tests/desk && npm test --prefix tests/desk`. To check visually, preview a Floating theme, navigate to a Workspace, end the preview, then switch from English to Arabic. The sidebar's selected edge and preview control should change sides without reversing the content order manually.
+Desk DOM tests (Node 18+, CI uses Node 24; from this checkout): `npm ci --prefix tests/desk && npm test --prefix tests/desk`. To check visually, preview a Floating theme, navigate to a Workspace, end the preview, then switch from English to Arabic. The sidebar's selected edge and preview control should change sides without reversing the content order manually.
 
 For development, run `pre-commit install` in this checkout to enable the repository's formatting and lint checks.
 
@@ -117,19 +118,27 @@ App code: [MIT](license.txt). The bundled unmodified Cairo Arabic weight subset 
 
 ## Advanced DocType list settings
 
-Business Theme extends **Frappe v15's native List Settings**, rather than creating a second set of settings. A System Manager can open a DocType's **List** view, choose **Menu → List Settings**, and configure:
+Business Theme extends **Frappe v16's native List Settings**, rather than creating a second set of settings. A System Manager can open a DocType's **List** view, choose **Menu → List Settings**, and configure:
 
 - **Disable Count**, **Disable Comment Count**, **Disable Sidebar Stats**, and **Disable Auto Refresh**.
 - **Allow Bulk Editing** (permits the native bulk edit action for a DocType with a workflow; it does not bypass permissions or validation).
 - **Disable Automatic Recency Filters** for large tables.
-- **Maximum Number of Fields**, now 4–40, and **Fields → + Add / Remove Fields**. Select fields, drag to reorder, or use **Reset Fields** in the selector. Save both the selector and the settings dialog.
+- **Fields → + Add / Remove Fields**: select fields, drag to reorder, or use **Reset Fields** in the selector. Save both the selector and the settings dialog. **Frappe v16 caps list columns at 50** (`max_number_of_fields` in the desk bundle); the hidden Tag column does not count toward that cap.
 
-The settings are **shared per DocType**, not per user. Choose the maximum *before* selecting the fields; the title and a status indicator, when present, count toward the maximum. Frappe can also append an ID column when a title field is configured. Use a reasonably small number of fields for good query and rendering performance. The header and rows share a horizontal scrollbar; on a narrow screen, swipe sideways or focus the results region and use the arrow keys. Drag the divider at the edge of any column heading to resize it; double-click the divider to reset that column. You can also focus a divider and use the left/right arrow keys (hold Shift for larger steps), or press Home to reset. Widths are saved per user, site and DocType in that browser, not shared with other users or devices; if browser storage is blocked they last only for the current page. The field limit still follows Frappe defaults until explicitly configured. Other views and form child tables are unchanged.
+The settings are **shared per DocType**, not per user. Frappe can also append an ID column when a title field is configured. Use a reasonably small number of fields for good query and rendering performance. The header and rows share a horizontal scrollbar; on a narrow screen, swipe sideways or focus the results region and use the arrow keys.
 
-The native save path creates `in_list_view` Property Setters on the target DocType, so the selection affects other consumers of that metadata too. Field visibility and reads remain subject to Frappe permissions. Frappe's **Reset Fields** reads the original DocType JSON and may not work for database-only custom DocTypes. Some options, including sidebar and realtime setup, take full effect when the list is reopened or Desk is reloaded. In v15, **Disable Auto Refresh** disables realtime updates, not Frappe's separate five-minute refresh timer. Disabling the recency filter can make very large lists slower.
+**Column resizing on v16 is native.** Drag the divider at the edge of any column heading (Frappe renders `.list-col-resize-handle`, 50–400px clamp, RTL-aware); the width is saved **into the shared List View Settings `fields[].width`** for that DocType, so resizing persists per DocType and is shared with other users. Business Theme additionally makes the native handles keyboard-accessible: focus a divider and use the left/right arrow keys (hold Shift for larger steps), or press Home / double-click to reset the column. Business Theme no longer ships a parallel resize implementation or per-browser storage.
 
-On install and migration the app adds missing values through 40 to the `List View Settings.total_fields` options using a Property Setter, preserving existing options. This site-wide metadata extension is intentionally left in place on uninstall so saved values above 10 remain valid; to revert it, first reduce those saved values to 10 or less and then remove the `options` Property Setter for that field. Other customizations of the same Property Setter should be reviewed before removal. Run the usual `bench --site SITE migrate`, `bench build --apps business_theme` and clear-cache steps after updating.
+> **Behaviour change from v15:** column widths used to be stored per user/browser in `localStorage`; they are now shared per DocType through the native width mechanism. Existing v15 width memories in browsers are ignored.
 
-The list adapter is included in the existing Desk bundle so it loads even when an older cached hook only names `business_theme.bundle.js`. It retries installation at startup and navigation if the native ListView class is loaded later. The list layout does not depend on the workspace-theme boot payload or `bt-desk` body class. After updating on a production bench, restart the web workers and hard-refresh the browser so the new manifest and JavaScript are loaded. If the layout still looks compressed, open the browser console on the affected list and run `frappe.business_theme_list?.diagnostics()`; `active` should be true, `handles` should be nonzero, and for a wide list `scrollWidth` should exceed `clientWidth`. An undefined result means the updated Desk bundle has not loaded. The diagnostic includes the DocType name but no document rows.
+The native save path creates `in_list_view` Property Setters on the target DocType, so the selection affects other consumers of that metadata too. Field visibility and reads remain subject to Frappe permissions. Frappe's **Reset Fields** reads the original DocType JSON and may not work for database-only custom DocTypes. Some options, including sidebar and realtime setup, take full effect when the list is reopened or Desk is reloaded. In v16, **Disable Auto Refresh** disables realtime updates, not Frappe's separate five-minute refresh timer. Disabling the recency filter can make very large lists slower.
 
-Test the Desk adapters with `cd tests/desk && npm ci && npm test`. The Chromium layout/drag test runs when `CHROMIUM_PATH` points to a Chromium executable (for example, `CHROMIUM_PATH=/usr/bin/chromium npm test`); otherwise it is skipped. It uses a Frappe-v15-style markup and CSS fixture, not a live Frappe site. On a v15 bench, run `bench --site SITE run-tests --module business_theme.business_theme.doctype.workspace_theme.test_list_settings` for the metadata integration tests.
+**Migration note (v15 → v16):** Frappe v16 removed the `List View Settings.total_fields` DocField, so there is nothing for the app's install/migrate hook to widen anymore. `extend_list_field_options()` detects the missing field and exits without writing a Property Setter; the native cap of 50 columns (more than the app's previous limit of 40) applies. Any v15-era `options` Property Setter on the removed field is **inert** and is left in place — remove it manually only after reviewing which entries exceed the native default, and reduce saved values to 10 or less beforehand.
+
+The list adapter is included in the existing Desk bundle so it loads even when an older cached hook only names `business_theme.bundle.js`. It retries installation at startup and navigation if the native ListView class is loaded later. The list layout does not depend on the workspace-theme boot payload or `bt-desk` body class. After updating on a production bench, restart the web workers and hard-refresh the browser so the new manifest and JavaScript are loaded. If the layout still looks compressed, open the browser console on the affected list and run `frappe.business_theme_list?.diagnostics()`; `active` should be true, `enhanced` and `handles` should be nonzero (native handles, enhanced with keyboard support), and for a wide list `scrollWidth` should exceed `clientWidth`. An undefined result means the updated Desk bundle has not loaded. The diagnostic includes the DocType name but no document rows.
+
+Test the Desk adapters with `cd tests/desk && npm ci && npm test`. The Chromium layout test runs when `CHROMIUM_PATH` points to a Chromium executable (for example, `CHROMIUM_PATH=/usr/bin/chromium npm test`); otherwise it is skipped. It uses a Frappe-v16-style markup and CSS fixture, not a live Frappe site. On a v16 bench, run `bench --site SITE run-tests --module business_theme.business_theme.doctype.workspace_theme.test_list_settings` for the metadata integration tests.
+
+## Migration documentation
+
+This repository ships the Frappe v15 → v16 migration documents at its root: [MIGRATION_DISCOVERY.md](MIGRATION_DISCOVERY.md) · [V16_COMPATIBILITY_REPORT.md](V16_COMPATIBILITY_REPORT.md) · [V16_MIGRATION_PLAN.md](V16_MIGRATION_PLAN.md) · [V16_MIGRATION_CHANGELOG.md](V16_MIGRATION_CHANGELOG.md) · [V16_TEST_REPORT.md](V16_TEST_REPORT.md) · [V16_DEPLOYMENT_GUIDE.md](V16_DEPLOYMENT_GUIDE.md) · [V16_ROLLBACK_GUIDE.md](V16_ROLLBACK_GUIDE.md) · [V16_KNOWN_ISSUES.md](V16_KNOWN_ISSUES.md)

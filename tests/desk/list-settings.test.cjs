@@ -13,43 +13,77 @@ const source = fs.readFileSync(
   "utf8"
 );
 
-function environment(storage = new Map(), user = "alice") {
+// Mirrors Frappe v16.62.2's list_view.js: no total_fields; columns are sliced
+// to max_number_of_fields (50) by the framework; native header cells carry
+// data-fieldname and (except Tag/hidden columns) a .list-col-resize-handle.
+const baseColumns = [
+  { type: "Subject", df: { fieldname: "title", label: "Title" } },
+  { type: "Tag" },
+  { type: "Status" },
+  { type: "Field", df: { fieldname: "customer", label: "Customer" } },
+  { type: "Field", df: { fieldname: "name", label: "ID" } },
+];
+
+function environment() {
   const { document, Event } = parseHTML(
     "<html><head></head><body></body></html>"
   );
   const window = {
     location: { host: "site.example" },
     localStorage: {
-      getItem: (key) => storage.get(key) || null,
-      setItem: (key, value) => storage.set(key, value),
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("localStorage must not be used by the v16 adapter");
+      },
     },
   };
-  const fields = [
-    { type: "Subject", df: { fieldname: "title", label: "Title" } },
-    { type: "Tag" },
-    { type: "Status" },
-    { type: "Field", df: { fieldname: "customer", label: "Customer" } },
-    { type: "Field", df: { fieldname: "name", label: "ID" } },
-  ];
   class ListView {
+    constructor() {
+      this.column_max_widths = {};
+      this.tags_shown = false;
+    }
     setup_columns() {
-      this.observedLimit = this.list_view_settings.total_fields;
-      this.columns = fields.slice(0, this.observedLimit || 4);
+      // v16 semantics: slice happens inside the framework with max 50 columns.
+      this.columns = baseColumns.slice();
     }
     render_header() {
       const header = this.$result[0].querySelector(".list-header-subject");
       header.innerHTML = this.columns
-        .map(
-          (c) =>
-            `<div class="list-row-col ${
-              c.type === "Tag" ? "tag-col hide" : ""
-            }"><span>${c.type}</span></div>`
-        )
+        .map((c) => {
+          const headerFieldname =
+            c.type === "Status" ? "status_field" : c.df?.fieldname;
+          const classes = [
+            "list-row-col",
+            c.type === "Tag" ? "tag-col hide" : "",
+            c.type === "Subject" ? "list-subject" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const handle =
+            headerFieldname && c.type !== "Tag"
+              ? '<div class="list-col-resize-handle"></div>'
+              : "";
+          return `<div class="${classes}" data-fieldname="${headerFieldname || ""}"><span>${c.type}</span>${handle}</div>`;
+        })
         .join("");
+      // Linkedom reports zero geometry; pretend every cell is 150px wide so
+      // keyboard math is deterministic.
+      header.querySelectorAll(".list-row-col").forEach((cell) => {
+        cell.getBoundingClientRect = () => ({ width: 150 });
+      });
     }
-    toggle_tags() {}
+    apply_column_widths() {
+      this.appliedCount = (this.appliedCount || 0) + 1;
+    }
+    save_column_width(fieldname, width) {
+      (this.savedWidths ||= {})[fieldname] = width;
+    }
+    toggle_right_border() {
+      this.borderToggled = true;
+    }
     refresh_columns(meta, settings) {
       this.refreshed = [meta, settings, this.fields.slice()];
+      return Promise.resolve();
     }
     set_stats() {
       this.fields.push("workflow_state");
@@ -58,7 +92,7 @@ function environment(storage = new Map(), user = "alice") {
       this.fields.push("new_field");
     }
   }
-  const frappe = { views: { ListView }, session: { user } };
+  const frappe = { views: { ListView }, session: { user: "alice" } };
   const context = vm.createContext({
     frappe,
     window,
@@ -70,7 +104,7 @@ function environment(storage = new Map(), user = "alice") {
   });
   vm.runInContext(source, context);
   vm.runInContext(source, context); // hot reload must not wrap twice
-  function makeView(doctype = "Task", settings = { total_fields: "4" }) {
+  function makeView(doctype = "Task", settings = { fields: "[]" }) {
     const el = document.createElement("div");
     el.innerHTML =
       '<header class="list-row-head"><div class="list-header-subject"></div></header><div class="list-row-container"><div class="list-row"><div class="level-left"></div></div></div>';
@@ -82,12 +116,11 @@ function environment(storage = new Map(), user = "alice") {
         Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)),
     };
     const view = new ListView();
-    Object.assign(view, {
-      view_name: "List",
-      doctype,
-      list_view_settings: settings,
-      $result: wrapper,
-    });
+    view.fields = [];
+    view.view_name = "List";
+    view.doctype = doctype;
+    view.list_view_settings = settings;
+    view.$result = wrapper;
     view.setup_columns();
     view.render_header();
     return view;
@@ -97,130 +130,138 @@ function environment(storage = new Map(), user = "alice") {
     Object.assign(e, props);
     return e;
   }
-  return { document, Event, storage, ListView, makeView, event };
+  function handleFor(view, fieldname) {
+    return view.$result[0].querySelector(
+      `.list-row-col[data-fieldname="${fieldname}"] .list-col-resize-handle`
+    );
+  }
+  return { document, Event, storage: window.localStorage, ListView, makeView, event, handleFor };
 }
 
-function handle(view, index) {
-  return view.$result[0].querySelectorAll(".bt-column-resize")[index];
-}
-
-test("explicit maximum accounts for tag and uses shared column tracks", () => {
-  const env = environment();
-  const saved = { total_fields: "4", disable_count: 1 };
-  const view = env.makeView("Task", saved);
-  assert.equal(view.observedLimit, 5);
-  assert.equal(view.list_view_settings, saved);
-  assert.equal(saved.total_fields, "4");
-  assert.equal(view.columns.length, 5);
-  assert.ok(view.$result[0].classList.contains("bt-scrollable-list"));
-  assert.equal(view.$result[0].style.getPropertyValue("--bt-col-1"), "240px");
-  assert.equal(
-    view.$result[0].style.getPropertyValue("--bt-list-left-width"),
-    "750px"
-  );
-  assert.equal(view.$result[0].getAttribute("role"), "region");
-  const rules = env.document.getElementById(
-    "bt-list-column-widths"
-  ).textContent;
-  assert.match(rules, /list-header-subject > .list-row-col:nth-child\(5\)/);
-  assert.match(rules, /list-row > .level-left > .list-row-col:nth-child\(5\)/);
-});
-
-test("drag, keyboard, bounds and reset persist by user and field across rerenders", () => {
+test("marks the scroll container without any total_fields involvement", () => {
   const env = environment();
   const view = env.makeView();
-  const resize = handle(view, 3);
-  resize.setPointerCapture = () => {};
-  resize.dispatchEvent(
-    env.event("pointerdown", { button: 0, pointerId: 1, clientX: 100 })
-  );
-  resize.dispatchEvent(
-    env.event("pointermove", { pointerId: 1, clientX: 200 })
-  );
-  assert.equal(view.$result[0].style.getPropertyValue("--bt-col-4"), "250px");
-  resize.dispatchEvent(env.event("pointerup", { pointerId: 1 }));
-  view.render_header();
-  assert.equal(handle(view, 3).getAttribute("aria-valuenow"), "250");
-  handle(view, 3).dispatchEvent(
-    env.event("keydown", { key: "ArrowRight", shiftKey: true })
-  );
-  assert.equal(view.$result[0].style.getPropertyValue("--bt-col-4"), "290px");
-  const reloaded = env.makeView();
+  assert.equal(view.list_view_settings.total_fields, undefined);
+  assert.ok(view.$result[0].classList.contains("bt-scrollable-list"));
+  assert.equal(view.$result[0].getAttribute("role"), "region");
   assert.equal(
-    reloaded.$result[0].style.getPropertyValue("--bt-col-4"),
-    "290px"
+    view.$result[0].getAttribute("aria-label"),
+    "Scrollable list results"
   );
-  const otherDoctype = env.makeView("Issue");
+  // Subject 240 + Status 150 + Customer 150 + ID 150 = 690 + 4 gaps (60)
+  // = 750; plus 180 activity allowance. Tag is hidden by default.
   assert.equal(
-    otherDoctype.$result[0].style.getPropertyValue("--bt-col-4"),
-    "150px"
+    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
+    "930px"
   );
-  const otherUser = environment(env.storage, "bob").makeView();
+  // No framework style tag is injected by the adapter anymore.
+  assert.equal(env.document.getElementById("bt-list-column-widths"), null);
+});
+
+test("native handles are enhanced with separator semantics and aria limits", () => {
+  const env = environment();
+  const view = env.makeView();
+  for (const fieldname of ["title", "status_field", "customer", "name"]) {
+    const handle = env.handleFor(view, fieldname);
+    assert.ok(handle, `handle exists for ${fieldname}`);
+    assert.equal(handle.getAttribute("role"), "separator");
+    assert.equal(handle.getAttribute("aria-orientation"), "vertical");
+    assert.equal(handle.getAttribute("aria-valuemin"), "50");
+    assert.equal(handle.getAttribute("aria-valuemax"), "400");
+    assert.equal(handle.getAttribute("aria-col-fieldname"), fieldname);
+    assert.equal(handle.getAttribute("tabindex"), "0");
+  }
   assert.equal(
-    otherUser.$result[0].style.getPropertyValue("--bt-col-4"),
-    "150px"
+    env.handleFor(view, "customer").getAttribute("aria-label"),
+    "Resize Customer column"
   );
-  handle(reloaded, 3).dispatchEvent(env.event("keydown", { key: "Home" }));
+  // Tag columns never carry a handle.
   assert.equal(
-    env.makeView().$result[0].style.getPropertyValue("--bt-col-4"),
-    "150px"
-  );
-  handle(reloaded, 3).setPointerCapture = () => {};
-  handle(reloaded, 3).dispatchEvent(
-    env.event("pointerdown", { button: 0, pointerId: 2, clientX: 100 })
-  );
-  handle(reloaded, 3).dispatchEvent(
-    env.event("pointermove", { pointerId: 2, clientX: 2000 })
-  );
-  assert.equal(
-    reloaded.$result[0].style.getPropertyValue("--bt-col-4"),
-    "800px"
-  );
-  handle(reloaded, 3).dispatchEvent(
-    env.event("pointercancel", { pointerId: 2 })
-  );
-  assert.equal(
-    reloaded.$result[0].style.getPropertyValue("--bt-col-4"),
-    "150px"
+    view.$result[0].querySelector(".tag-col .list-col-resize-handle"),
+    null
   );
 });
 
-test("RTL drag and arrows follow the physical resize edge; tag width follows visibility", () => {
+test("arrow keys resize via clamped native state and persist through save_column_width", () => {
+  const env = environment();
+  const view = env.makeView();
+  const handle = env.handleFor(view, "customer");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
+  assert.equal(view.column_max_widths.customer, 160);
+  assert.equal(view.savedWidths.customer, 160);
+  const cell = view.$result[0].querySelector(
+    '.list-row-col[data-fieldname="customer"]'
+  );
+  assert.equal(cell.style.width, "160px");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+  assert.equal(view.column_max_widths.customer, 200);
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
+  assert.equal(view.column_max_widths.customer, 190);
+  // Clamp at the native maximum.
+  for (let i = 0; i < 30; i++) {
+    handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+  }
+  assert.equal(view.column_max_widths.customer, 400);
+});
+
+test("Home and double-click reset the native width state", () => {
+  const env = environment();
+  const view = env.makeView();
+  const handle = env.handleFor(view, "customer");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
+  assert.equal(view.column_max_widths.customer, 160);
+  handle.dispatchEvent(env.event("keydown", { key: "Home" }));
+  assert.equal(view.column_max_widths.customer, undefined);
+  assert.equal(view.savedWidths.customer, undefined);
+  const cell = view.$result[0].querySelector(
+    '.list-row-col[data-fieldname="customer"]'
+  );
+  assert.equal(cell.style.width, "");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
+  handle.dispatchEvent(env.event("dblclick"));
+  assert.equal(view.column_max_widths.customer, undefined);
+});
+
+test("RTL arrows follow physical direction", () => {
   const env = environment();
   env.document.documentElement.dir = "rtl";
   const view = env.makeView();
-  const resize = handle(view, 0);
-  resize.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
-  assert.equal(view.$result[0].style.getPropertyValue("--bt-col-1"), "250px");
-  view.tags_shown = true;
-  view.toggle_tags();
+  const handle = env.handleFor(view, "customer");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
   assert.equal(
-    view.$result[0].style.getPropertyValue("--bt-list-left-width"),
-    "935px"
+    view.column_max_widths.customer,
+    140,
+    "ArrowRight shrinks the column in RTL"
   );
-  view.render_header();
-  assert.ok(
-    !view.$result[0].querySelector(".tag-col").classList.contains("hide")
-  );
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
+  assert.equal(view.column_max_widths.customer, 150);
 });
 
-test("default lists are resizable and non-list views keep native behavior", () => {
+test("min-width tracks tag visibility and resized columns", () => {
   const env = environment();
-  const view = env.makeView("Task", {});
-  assert.equal(view.observedLimit, undefined);
-  assert.equal(view.$result[0].querySelectorAll(".bt-column-resize").length, 4);
-  view.view_name = "Kanban";
-  view.list_view_settings = { total_fields: "4" };
-  view.setup_columns();
-  assert.equal(view.observedLimit, "4");
+  const view = env.makeView();
+  view.tags_shown = true;
+  view.render_header();
+  // Tag now counts: +165
+  assert.equal(
+    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
+    "1095px"
+  );
+  const handle = env.handleFor(view, "name");
+  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+  // name 150 -> 190 (+40): min-width grows by 40
+  assert.equal(
+    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
+    "1135px"
+  );
 });
 
-test("saving rebuilds query fields and retains workflow field before native refresh", async () => {
+test("refresh_columns rebuilds query fields and retains workflow field before native refresh", async () => {
   const env = environment();
   const view = env.makeView();
   view.fields = ["old_field"];
   const meta = { name: "Example" };
-  const settings = { total_fields: "12" };
+  const settings = { fields: '[{"fieldname":"customer"}]' };
   await view.refresh_columns(meta, settings);
   assert.equal(view.refreshed[0], meta);
   assert.equal(view.refreshed[1], settings);
@@ -230,24 +271,29 @@ test("saving rebuilds query fields and retains workflow field before native refr
   ]);
 });
 
-test("resize handle does not trigger header clicks and still works without storage", () => {
+test("resize handle does not trigger header clicks", () => {
   const env = environment();
   const view = env.makeView();
   let bubbled = 0;
   view.$result[0]
     .querySelector(".list-header-subject")
     .addEventListener("click", () => bubbled++);
-  handle(view, 0).dispatchEvent(env.event("click"));
+  env.handleFor(view, "customer").dispatchEvent(env.event("click"));
   assert.equal(bubbled, 0);
-  // Widths remain usable when the browser refuses persistence.
-  const saved = env.storage;
-  saved.set = () => {
-    throw new Error("storage blocked");
-  };
-  assert.doesNotThrow(() =>
-    handle(view, 0).dispatchEvent(env.event("keydown", { key: "ArrowRight" }))
+});
+
+test("non-list views keep native behavior", () => {
+  const env = environment();
+  const view = env.makeView();
+  view.view_name = "Kanban";
+  view.setup_columns();
+  view.render_header();
+  assert.equal(view.$result[0].classList.contains("bt-scrollable-list"), false);
+  assert.equal(
+    view.$result[0].querySelector('[role="separator"]'),
+    null,
+    "handles are not enhanced outside the List view"
   );
-  assert.equal(view.$result[0].style.getPropertyValue("--bt-col-1"), "250px");
 });
 
 test("installs after late ListView loading and can patch a replacement class on navigation", () => {
@@ -275,7 +321,6 @@ test("installs after late ListView loading and can patch a replacement class on 
   class LateView {
     setup_columns() {}
     render_header() {}
-    toggle_tags() {}
     refresh_columns() {}
   }
   frappe.views.ListView = LateView;
@@ -299,7 +344,6 @@ test("installs after late ListView loading and can patch a replacement class on 
   class Replacement {
     setup_columns() {}
     render_header() {}
-    toggle_tags() {}
     refresh_columns() {}
   }
   frappe.views.ListView = Replacement;

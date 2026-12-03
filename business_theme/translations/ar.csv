@@ -44,3 +44,4 @@ Theme preview settings must be a JSON object.,يجب أن تكون إعدادا�
 Scrollable list results,نتائج القائمة القابلة للتمرير
 Resize {0} column,تغيير عرض عمود {0}
 Drag or use arrow keys to resize; double-click or press Home to reset,اسحب أو استخدم مفاتيح الأسهم لتغيير العرض؛ انقر نقراً مزدوجاً أو اضغط Home لإعادة التعيين
+The interface language could not be updated.,تعذر تحديث لغة الواجهة.
