@@ -53,9 +53,7 @@ function flattenMenu(sections) {
 }
 
 function desk(lang = "en") {
-  const { document } = parseHTML(
-    "<html><head></head><body></body></html>"
-  );
+  const { document } = parseHTML("<html><head></head><body></body></html>");
   const events = {};
   const emitter = { on: (name, fn) => (events[name] = fn) };
   const Sidebar = sidebarClass();
@@ -74,7 +72,10 @@ function desk(lang = "en") {
     realtime: emitter,
     session: { user: "reader@example.com" },
     get_route: () => ["Form"],
-    ui: { Sidebar, form: { on: (_doctype, handlers) => (events.form = handlers) } },
+    ui: {
+      Sidebar,
+      form: { on: (_doctype, handlers) => (events.form = handlers) },
+    },
   };
   const window = { location: { reload() {} } };
   const context = vm.createContext({
@@ -87,7 +88,14 @@ function desk(lang = "en") {
   vm.runInContext(bundle.replace(/^import .*;$/m, ""), context);
   vm.runInContext(form, context);
   events.app_ready();
-  return { frappe, theme: frappe.business_theme, document, window, events, Sidebar };
+  return {
+    frappe,
+    theme: frappe.business_theme,
+    document,
+    window,
+    events,
+    Sidebar,
+  };
 }
 
 test("boot and SPA navigation follow the session language in both directions", () => {

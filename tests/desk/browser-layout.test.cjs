@@ -92,7 +92,9 @@ async function metrics(page) {
       headerCells: [...h.children].map(rect),
       rowCells: [...row.children].map(rect),
       handles: root.querySelectorAll(".list-col-resize-handle").length,
-      enhanced: root.querySelectorAll('.list-col-resize-handle[data-bt-enhanced="1"]').length,
+      enhanced: root.querySelectorAll(
+        '.list-col-resize-handle[data-bt-enhanced="1"]'
+      ).length,
     };
   });
 }
@@ -152,7 +154,9 @@ test(
 
       // Keyboard: focus the first native handle, grow the subject column.
       await page
-        .locator('.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]')
+        .locator(
+          '.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]'
+        )
         .first()
         .focus();
       const before = (await metrics(page)).headerCells[0].width;
@@ -189,7 +193,9 @@ test(
       assert.ok(m.scrollWidth > m.clientWidth);
       // RTL: ArrowRight shrinks, ArrowLeft grows.
       await page
-        .locator('.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]')
+        .locator(
+          '.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]'
+        )
         .first()
         .focus();
       const rtlBefore = (await metrics(page)).headerCells[0].width;

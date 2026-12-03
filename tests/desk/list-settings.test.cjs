@@ -63,7 +63,9 @@ function environment() {
             headerFieldname && c.type !== "Tag"
               ? '<div class="list-col-resize-handle"></div>'
               : "";
-          return `<div class="${classes}" data-fieldname="${headerFieldname || ""}"><span>${c.type}</span>${handle}</div>`;
+          return `<div class="${classes}" data-fieldname="${
+            headerFieldname || ""
+          }"><span>${c.type}</span>${handle}</div>`;
         })
         .join("");
       // Linkedom reports zero geometry; pretend every cell is 150px wide so
@@ -135,7 +137,15 @@ function environment() {
       `.list-row-col[data-fieldname="${fieldname}"] .list-col-resize-handle`
     );
   }
-  return { document, Event, storage: window.localStorage, ListView, makeView, event, handleFor };
+  return {
+    document,
+    Event,
+    storage: window.localStorage,
+    ListView,
+    makeView,
+    event,
+    handleFor,
+  };
 }
 
 test("marks the scroll container without any total_fields involvement", () => {
@@ -193,13 +203,17 @@ test("arrow keys resize via clamped native state and persist through save_column
     '.list-row-col[data-fieldname="customer"]'
   );
   assert.equal(cell.style.width, "160px");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+  handle.dispatchEvent(
+    env.event("keydown", { key: "ArrowRight", shiftKey: true })
+  );
   assert.equal(view.column_max_widths.customer, 200);
   handle.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
   assert.equal(view.column_max_widths.customer, 190);
   // Clamp at the native maximum.
   for (let i = 0; i < 30; i++) {
-    handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+    handle.dispatchEvent(
+      env.event("keydown", { key: "ArrowRight", shiftKey: true })
+    );
   }
   assert.equal(view.column_max_widths.customer, 400);
 });
@@ -248,7 +262,9 @@ test("min-width tracks tag visibility and resized columns", () => {
     "1095px"
   );
   const handle = env.handleFor(view, "name");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight", shiftKey: true }));
+  handle.dispatchEvent(
+    env.event("keydown", { key: "ArrowRight", shiftKey: true })
+  );
   // name 150 -> 190 (+40): min-width grows by 40
   assert.equal(
     view.$result[0].style.getPropertyValue("--bt-list-min-width"),
