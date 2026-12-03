@@ -62,28 +62,28 @@ body.bt-desk:lang(ar) {
 	gap: var(--bt-dashboard-gap);
 }
 
-.bt-desk .desk-sidebar {
+.bt-desk .body-sidebar {
 	--sidebar-select-color: var(--bt-soft);
 	padding-block: 0.75rem;
 	padding-inline: 0.5rem;
 }
 
-.bt-desk .desk-sidebar .standard-sidebar-item {
+.bt-desk .body-sidebar .standard-sidebar-item {
 	min-block-size: var(--bt-sidebar-row);
 	border-inline-start: 3px solid transparent;
 }
 
-.bt-desk .desk-sidebar .standard-sidebar-item.selected {
+.bt-desk .body-sidebar .standard-sidebar-item.active-sidebar {
 	border-inline-start-color: var(--bt-primary);
 	font-weight: var(--weight-semibold);
 }
 
-[data-bt-sidebar="Minimal"] .desk-sidebar {
+[data-bt-sidebar="Minimal"] .body-sidebar {
 	border-inline-end: 1px solid var(--border-color);
 	padding-inline-start: 0;
 }
 
-[data-bt-sidebar="Glassmorphism"] .desk-sidebar {
+[data-bt-sidebar="Glassmorphism"] .body-sidebar {
 	border: 1px solid var(--border-color);
 	border-radius: 1rem;
 	background-color: var(--fg-color);
@@ -92,13 +92,13 @@ body.bt-desk:lang(ar) {
 }
 
 @supports (backdrop-filter: blur(12px)) {
-	[data-bt-sidebar="Glassmorphism"] .desk-sidebar {
+	[data-bt-sidebar="Glassmorphism"] .body-sidebar {
 		background-color: color-mix(in srgb, var(--fg-color) 76%, transparent);
 		backdrop-filter: blur(12px);
 	}
 }
 
-[data-bt-sidebar="Floating"] .desk-sidebar {
+[data-bt-sidebar="Floating"] .body-sidebar {
 	margin-block: 0.5rem 1rem;
 	margin-inline: 0.25rem;
 	border: 1px solid var(--border-color);
@@ -108,7 +108,7 @@ body.bt-desk:lang(ar) {
 	box-shadow: var(--shadow-md);
 }
 
-[data-bt-sidebar="Expanded"] .desk-sidebar {
+[data-bt-sidebar="Expanded"] .body-sidebar {
 	padding-inline: 1rem;
 	background-color: var(--subtle-fg);
 	border-radius: 0.75rem;
@@ -156,7 +156,7 @@ body .result.bt-scrollable-list:focus-visible {
 }
 body .bt-scrollable-list > .list-row-head,
 body .bt-scrollable-list > .list-row-container {
-	min-width: var(--bt-list-min-width);
+	min-width: var(--bt-list-min-width, auto);
 }
 @media (max-width: 767px) {
 	body .bt-scrollable-list .list-row-col.hidden-xs,
@@ -174,45 +174,9 @@ body .bt-scrollable-list > .list-row-container {
 	}
 }
 
-/* Fixed shared column tracks keep header and rows aligned during resizing. */
-body .bt-scrollable-list .list-row-head > .list-header-subject,
-body .bt-scrollable-list .list-row-head > .checkbox-actions,
-body .bt-scrollable-list .list-row > .level-left {
-	flex: 0 0 var(--bt-list-left-width);
-	width: var(--bt-list-left-width);
-	min-width: var(--bt-list-left-width);
-}
-body .bt-scrollable-list .list-row-head > .level-right,
-body .bt-scrollable-list .list-row > .level-right {
-	flex: 1 0 180px;
-	min-width: 180px;
-}
-body .bt-scrollable-list .list-header-subject > .list-row-col {
-	position: relative;
-	padding-inline-end: 12px;
-}
-body .bt-column-resize {
-	position: absolute;
-	inset-block: 0;
-	inset-inline-end: 0;
-	width: 12px;
-	cursor: col-resize;
-	touch-action: none;
-	z-index: 1;
-}
-body .bt-column-resize::after {
-	content: "";
-	position: absolute;
-	inset-block: 3px;
-	inset-inline-start: 5px;
-	border-inline-start: 1px solid var(--border-color);
-}
-body .bt-column-resize:hover::after,
-body .bt-column-resize:focus-visible::after {
-	border-color: var(--primary);
-	border-inline-start-width: 2px;
-}
-body .bt-column-resize:focus-visible {
+/* Native v16 column handles get keyboard focus support from the list adapter. */
+body .bt-scrollable-list .list-col-resize-handle:focus-visible {
 	outline: 2px solid var(--primary);
-	outline-offset: -2px;
+	outline-offset: -1px;
+	border-radius: 2px;
 }
