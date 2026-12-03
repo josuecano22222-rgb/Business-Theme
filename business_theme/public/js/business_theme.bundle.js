@@ -131,7 +131,11 @@ import "./business_theme_list.bundle.js";
 				options: Array.isArray(section?.options) ? [...section.options] : [],
 			}));
 			const entry = language_menu_entry();
-			if (sectioned.some((section) => section.options.some((item) => item?.name === entry.name)))
+			if (
+				sectioned.some((section) =>
+					section.options.some((item) => item?.name === entry.name)
+				)
+			)
 				return sectioned;
 			// Show "Switch to …" directly above "Logout", like v15 did.
 			for (const section of sectioned) {

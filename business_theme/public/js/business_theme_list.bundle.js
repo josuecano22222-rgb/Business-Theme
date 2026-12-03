@@ -32,9 +32,13 @@
 		for (const column of view.columns) {
 			if (column.type === "Tag" && !view.tags_shown) continue;
 			const persisted = view.column_max_widths?.[fieldname_of(column)];
-			leftWidth += (Number.isFinite(persisted) ? persisted : default_width(column)) + COLUMN_GAP;
+			leftWidth +=
+				(Number.isFinite(persisted) ? persisted : default_width(column)) + COLUMN_GAP;
 		}
-		root.style.setProperty("--bt-list-min-width", `${Math.ceil(leftWidth + ACTIVITY_WIDTH)}px`);
+		root.style.setProperty(
+			"--bt-list-min-width",
+			`${Math.ceil(leftWidth + ACTIVITY_WIDTH)}px`
+		);
 	}
 
 	function column_width(view, fieldname) {
@@ -219,7 +223,9 @@
 				view: view?.view_name || null,
 				active: !!root?.classList.contains("bt-scrollable-list"),
 				handles: root?.querySelectorAll(".list-col-resize-handle").length || 0,
-				enhanced: root?.querySelectorAll('.list-col-resize-handle[data-bt-enhanced="1"]').length || 0,
+				enhanced:
+					root?.querySelectorAll('.list-col-resize-handle[data-bt-enhanced="1"]')
+						.length || 0,
 				clientWidth: root?.clientWidth || 0,
 				scrollWidth: root?.scrollWidth || 0,
 			};
