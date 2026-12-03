@@ -5,7 +5,7 @@
 **Target:** Frappe v16.62.2 (commit `5cd95b920cbf849abe4064a8f83b882d2f9f4ff2`), Python 3.14, Node 24
 **Workspace toolchain:** Python 3.11.2, Node v22.22.3, npm 10.9.8, no `bench`, no v16 framework installed, no MariaDB/PostgreSQL/Redis, no Chromium.
 
-> **Honest status up front:** the JavaScript adapter tests and the CSS/Python static checks below were **actually executed locally** and are reported verbatim. In addition, GitHub Actions CI (PR #3, branch `arena/cfa78a3e-business-theme`) installed the app into a **real Frappe v16.62.2 bench** (MariaDB 11.8, Python 3.14, Node 24) and the **Server job passed** — covering install, `bench build` and `bench run-tests` on v16 (see §1.7). What CI does **not** cover: migrating an existing v15 production database (CI builds a fresh site), browser rendering of the Desk, RTL/Arabic end-to-end, permissions, realtime, and rollback. Those remain with the WP10 staging matrix (`V16_MIGRATION_PLAN.md`), still required before any production claim.
+> **Honest status up front:** the JavaScript adapter tests and the CSS/Python static checks below were **actually executed locally** and are reported verbatim. In addition, GitHub Actions CI (PR #3, branch `arena/cfa78a3e-business-theme`) installed the app into a **real Frappe v16.62.2 bench** (MariaDB 11.8, Python 3.14, Node 24) and the **Server job passed** — covering install, `bench build` and `bench run-tests` on v16 (§1.7). On 2026-12-03 the operator ran the WP10 steps on their **live local bench** (`apps/frappe` @ commit `5cd95b92` = exactly v16.62.2; pre-existing site **`site1.local`** carrying erpnext/hrms/siraj_research): install, double migrate, full build and the integration suite **all completed without errors** (§1.8). Note the environmental deviation: this ran against the operator's **live local site, not an isolated wp10 site** — record this honestly when citing this evidence. Not yet covered anywhere: browser rendering of the Desk, RTL/Arabic end-to-end smoke, permissions smoke, realtime (see socketio caveat in §1.8), and production rollback.
 
 ## 1. What was executed (this workspace)
 
@@ -72,15 +72,30 @@ PR #3 (`arena/cfa78a3e-business-theme`) triggered both workflows on 2026-12-03. 
 - Interpretation: the app **installs on v16.62.2, builds its assets, its DocType model syncs on a fresh v16 site, and its integration tests pass on v16**. This is runtime validation of the app lifecycle — but on a **fresh, empty site**, not on a migrated v15 production clone, and it says nothing about browser rendering.
 - Caveats: exact `run-tests` stdout (test counts) is not available here; green = step exit 0. The CI site has no production data, no RTL session, and no socketio exercise.
 
+### 1.8 Live local v16.62.2 bench run (site1.local) — PASS, with caveats
+
+Executed by the operator on 2026-12-03 (not by this workspace; observed from the pasted transcript). Bench: `~/frappe-bench`, `apps/` = frappe @ `5cd95b920cbf849abe4064a8f83b882d2f9f4ff2` (= v16.62.2, matching the pin), erpnext, hrms, siraj_research; site **`site1.local`** (pre-existing local site with real local data — **not** the isolated `wp10.localhost` originally planned; this deviation is deliberate on the operator's side and is recorded as such).
+
+- `bench get-app https://github.com/josuecano22222-rgb/Business-Theme.git --branch arena/cfa78a3e-business-theme` → cloned (depth 1), `uv pip install -e apps/business_theme`, assets built (`business_theme.bundle.*.js` 8.76/5.23 Kb, CSS 4.44 Kb + RTL twin).
+- `bench --site site1.local install-app business_theme` → OK; `Updating DocTypes for business_theme: 100%`, dashboards updated.
+- `bench --site site1.local migrate` ×2 → both completed without errors across frappe/erpnext/hrms/siraj_research/business_theme (`SIRAJ insight widgets: 16 imported` on both runs). Caveat: bench always re-runs full DocType sync — "second run is a no-op" manifests as no changes/errors, not literal silence. **The first migrate on this bench had to be a no-op for the framework because the bench was already on v16.62.2.**
+- `bench build` (full, all apps) → DONE in ~17 s; `Application Assets Linked`; translations compiled for frappe/erpnext/hrms/siraj_research/business_theme.
+- `bench --site site1.local set-config allow_tests true && bench --site site1.local run-tests --app business_theme` → **`Ran 12 tests in 5.279s — OK (skipped=3)`**. The 3 skips are the v15-only `total_fields` List Settings tests, correctly skip-guarded on v16 (`test_extended_select_value_passes_native_validation`, `test_native_settings_persist_extended_limit_and_flags`, `test_options_are_extended_and_idempotent`). All Workspace Theme integration tests pass, including `test_desk_access_does_not_grant_editor_access` (3.25s). One `V17FrappeDeprecationWarning` observed: `limit_page_length` is marked for removal in v17 at `frappe/model/qb_query.py:163` — framework-internal (triggered by the User-insert path inside a test), **not** from this app's source; noted for the v17 cycle.
+- Operational caveats from the same transcript:
+  - Supervisor group `frappe-bench-web:` restart **failed for `frappe-bench-node-socketio` (spawn error)** — web worker and socketio were restarted but socketio errored; realtime (theme auto-refresh) will not work until resolved (`bench restart`, then inspect supervisor logs). This is the one genuine operational defect of the run.
+  - `currentsite.txt is not supported anymore` warnings on `bench use` — cosmetic, upstream.
+  - `ls apps | grep -i theme` printed no visible line before the install step in the transcript — however install/build/tests all resolved `apps/business_theme` successfully, so the app is present; confirm with `bench --site site1.local list-apps`.
+- What this proves beyond CI: the app **installs and its DocType model syncs on a v16.62.2 bench carrying real apps and a real local database**, and its integration tests pass there. What it still does **not** prove: browser rendering/RTL smoke, permissions matrix, realtime (blocked by the socketio error), and production rollback — and the run happened on a live local site rather than an isolated one, which is the operator's call, not a defect of the app.
+
 ## 2. What was NOT executed
 
 | Item | Command (staging bench) | Status |
 |---|---|---|
-| App install on v16.62.2 | `bench get-app business_theme <repo>` + `bench install-app business_theme` | **PASSED in CI** (fresh site, §1.7) — not yet against a v15-restored clone |
-| DB migrate on v16 | `bench --site <site> migrate` | CI creates the site (schema sync implied by `new-site`); **migrate of a v15-restored production DB NOT run** — no patches in this app |
-| Python integration tests | `bench --site <site> run-tests --app business_theme` | **PASSED in CI** (step exit 0; stdout unavailable, §1.7) |
-| Full asset build | `bench build` | **PASSED in CI** (§1.7); local esbuild fixture in §1.2 |
-| `bench migrate` idempotency (2nd run) | WP10 row 10 | Not run against a migrated clone |
+| App install on v16.62.2 | `bench get-app business_theme <repo>` + `bench install-app business_theme` | **PASSED twice**: CI fresh site (§1.7) and live local bench `site1.local` with erpnext/hrms/siraj_research (§1.8) |
+| DB migrate on v16 | `bench --site <site> migrate` | **PASSED on live local bench** (§1.8) — ran twice without errors; v15-restored production clone NOT run |
+| Python integration tests | `bench --site <site> run-tests --app business_theme` | **PASSED twice**: CI (§1.7, step exit 0) and live bench — 12 tests, OK (skipped=3) (§1.8) |
+| Full asset build | `bench build` | **PASSED twice**: CI (§1.7) and live bench (§1.8, all apps); local esbuild fixture in §1.2 |
+| `bench migrate` idempotency (2nd run) | WP10 row 10 | PASSED on live bench — no errors on second run (§1.8) |
 | Desk visual smoke LTR/RTL, 4 sidebar styles × densities | Manual browser on staging | Not run |
 | Language switch end-to-end (user menu, save, reload) | Manual + Node fixture (logic covered) | Logic covered by Node tests; rendering **not verified** |
 | Permissions smoke (System Manager vs Workspace Manager vs Guest) | Manual on staging | Not run; unchanged code path |
@@ -99,6 +114,7 @@ PR #3 (`arena/cfa78a3e-business-theme`) triggered both workflows on 2026-12-03. 
 | Python compile (3.11) | **PASS** | §1.5 |
 | Theme compiler/sanitizer smoke (stubbed frappe) | **PASS** | §1.6 |
 | Frappe/v16 integration tests (CI, fresh v16.62.2 site) | **PASS** (step exit 0) | §1.7 |
+| Install + migrate ×2 + full build + run-tests on live local v16.62.2 bench (site1.local) | **PASS** (12 tests, OK; skipped=3) | §1.8 |
 | `bench build` / `bench install-app` on v16.62.2 (CI) | **PASS** | §1.7 |
 | v15→v16 migration of a production clone; browser/RTL/permissions smoke | **NOT RUN** | §2 |
 
@@ -112,8 +128,9 @@ PR #3 (`arena/cfa78a3e-business-theme`) triggered both workflows on 2026-12-03. 
 
 ## 5. Known limitations
 
-1. **Fresh-site truth only.** CI booted the app on a fresh empty v16.62.2 site (install/build/tests green). It has **not** booted under v16 against a restored v15 production clone with real data — migration behavior on production data is unverified.
+1. **No production-clone truth.** CI proved a fresh empty v16.62.2 site; the operator also proved install + double migrate + build + integration tests on a **live local** v16.62.2 bench (`site1.local`, real local data with erpnext/hrms/siraj_research) — see §1.8. Neither covers a restored v15 production clone or a production window.
 2. Node fixtures **model** v16 markup (from source); they do not prove the shipped v16 desk bundle renders bytes identically.
+3. The live-bench transcript in §1.8 records an **unresolved socketio spawn error** — realtime must be considered broken until `bench restart` succeeds and the error clears.
 3. The Chromium regression is stale-tolerant (hand-written fixture) and opt-in; it validates flex alignment, not Frappe's real SCSS.
 4. `bench build`, asset manifest, CSP/hash interactions and RTL asset emission on v16 are untested here.
 5. Permissions/boot/Redis/realtime behavior unchanged by design but untested on v16.
@@ -131,8 +148,9 @@ PR #3 (`arena/cfa78a3e-business-theme`) triggered both workflows on 2026-12-03. 
 - [x] Node adapter tests pass.
 - [x] `bench build` succeeds on v16 — **verified in CI** (§1.7).
 - [~] `bench migrate` succeeds on v16 — fresh-site install verified in CI; **migration of a v15-restored clone unverified**.
-- [x] Integration tests pass on v16 — **verified in CI** (§1.7, step exit 0).
+- [x] Integration tests pass on v16 — **verified in CI** (§1.7) **and on the live bench**: 12 tests, OK, 3 v15-only skips (§1.8).
 - [ ] All critical DocTypes function on v16 — **unverified with production data** (model sync verified on empty site).
-- [ ] Regression tests pass on v16 — **verified in CI on fresh site only**; staging on a production clone pending (WP10).
+- [ ] Regression tests pass on v16 — verified on CI fresh site and live local bench (§1.8); production-clone staging still pending.
+- [ ] Browser smoke (RTL/Arabic, language switch, resize persistence, sidebar styles) — **not run yet**; blocked partly by the socketio spawn error for the realtime path.
 
 Per the engagement rules, this app is **not** claimed production-ready from this workspace alone; staging validation is the release gate.

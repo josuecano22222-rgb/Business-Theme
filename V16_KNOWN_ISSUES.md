@@ -5,7 +5,7 @@ Classifications: **CONFIRMED** (observed here or source-verified in v16.62.2) ·
 
 ## 1. CONFIRMED
 
-1. **CI on PR #3 validated the app on a fresh, empty v16.62.2 site** (install, `bench build`, `run-tests` — all green; see `V16_TEST_REPORT.md` §1.7). It has **not** been validated against a migrated v15 production clone, in a browser, or with real data. Calling this production-ready before the WP10 staging matrix passes would be fabrication. *(Discovery method: inspection + executed unit/static checks + GitHub Actions run 47212198828.)*
+1. **The app is validated on (a) CI's fresh empty v16.62.2 site and (b) a live local v16.62.2 bench (`site1.local`, erpnext/hrms/siraj_research, real local data)** — install, double migrate, full build and 12 integration tests all green (2026-12-03; `V16_TEST_REPORT.md` §1.8). Note (b) ran on the operator's live site, not an isolated staging clone. It has **not** been validated in a browser, for RTL/Arabic end-to-end, for the permissions matrix, for realtime (socketio spawn error unresolved), nor against a restored v15 production clone. Calling this production-ready before the remaining WP10 items pass would be fabrication. *(Discovery method: inspection + executed unit/static checks + CI run 47212198828 + operator transcript.)*
 2. **`browser-layout.test.cjs` is skipped in this workspace** (`CHROMIUM_PATH` unset). The Chromium fixture asserts real flex/grid rendering of a hand-written v16 markup fixture once a binary is provided; until someone runs it, wide-list rendering is **not** validated even at fixture level.
 3. **Frappe integration tests have not executed** anywhere (no v16 bench/site/DB in this environment). The rewritten `IntegrationTestCase` files are compile-checked only.
 4. **`bench build` has not been executed.** esbuild bundle synthesis passed, but the v16 asset pipeline (hashing, manifest, CSP/`script-src`, RTL emission) is unverified.
@@ -13,6 +13,13 @@ Classifications: **CONFIRMED** (observed here or source-verified in v16.62.2) ·
 6. **Native list column resize shares width state per DocType** (`List View Settings.fields[].width` in the site DB) and **removes the old `total_fields` cap knob**. Anyone previously relying on per-user browser-local widths loses them (they were localStorage keys; v16 ignores them). This is a **documented breaking change**, not a regression.
 7. **Arabic strings were extended to 24 entries but are unrendered on v16** — `translations/ar.csv` correctness (plural forms, HTML in strings) is unverified in a real ar-RTL Desk.
 8. **`.desk-sidebar`-era CSS contracts in downstream site customizations will silently stop matching.** The theme emits `body.bt-desk .body-sidebar` on v16; any external CSS/JS keyed on the old class names must be ported. Search your sites' custom CSS/JS and app code before deploying.
+
+## 1a. Operational items observed on the live local bench
+
+8a. **Socketio spawn error after `bench build`'s supervisor restart** (`frappe-bench-node-socketio: ERROR (spawn error)`; web and workers started fine). Realtime (including the theme auto-refresh over socket.io) is down until fixed: `bench restart`, then check `supervisorctl status` and the socketio logs in `~/frappe-bench/logs/`. If it persists, capture the exact supervisor error and report it — do not silence it.
+8b. **`currentsite.txt` deprecation warnings** on every site pick (`bench use ...`) — upstream change, cosmetic; set default site as the warning suggests.
+8c. **`V17FrappeDeprecationWarning: limit_page_length (removal in v17)`** from `frappe/model/qb_query.py:163`, surfacing during integration tests via Frappe-internal query paths; **not** emitted by this app's source. No action for v16; track for the v17 cycle.
+8d. **`bench get-app` installed this branch into `apps/business_theme` of the live bench and the app is now installed on the live `site1.local`** — including its `Workspace Theme` DocType. If the operator did not intend the theme on that site, removal is `bench --site site1.local uninstall-app business_theme` (which also deletes theme data); deliberate WP10 testing should keep it. Not to be executed without the operator's explicit decision.
 
 ## 2. EXPECTED (framework behavior, not defects)
 

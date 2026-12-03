@@ -80,6 +80,14 @@ Theme validation/compilation (hex, WCAG foreground, sidebar style/density/tint c
 ## Post-change verification (PR #3, branch `arena/cfa78a3e-business-theme`)
 
 - **CI Server job — pass** (run 47212198828): fresh v16.62.2 bench (MariaDB 11.8, Python 3.14, Node 24), `bench get-app`, `install-app business_theme`, `bench build`, `run-tests --app business_theme` — step exit 0. `bench new-site` implies model sync of the `Workspace Theme` DocType on v16.
+- **Live local v16.62.2 bench — pass** (2026-12-03, operator-executed on `~/frappe-bench`, site `site1.local` with erpnext/hrms/siraj_research, real local data; `apps/frappe` @ `5cd95b92`):
+  - `bench get-app <repo> --branch arena/cfa78a3e-business-theme` → cloned; `uv pip install -e`; build OK (bundles 8.76/5.23 Kb JS, 4.44 Kb CSS + RTL).
+  - `bench --site site1.local install-app business_theme` → OK; DocTypes and dashboards synced.
+  - `bench --site site1.local migrate` ×2 → no errors on either run (SIRAJ `after_migrate` OK both times).
+  - `bench build` (all apps) → DONE; assets linked; translations compiled (incl. `ar` for business_theme).
+  - `bench --site site1.local run-tests --app business_theme` → **Ran 12 tests in 5.279s — OK (skipped=3)** (the 3 skips are the v15-only `total_fields` tests, correctly skipped on v16).
+  - One operational defect: `frappe-bench-node-socketio` **spawn error** during the post-build supervisor restart; web worker and workers OK. Realtime unavailable until `bench restart` + log review (`V16_KNOWN_ISSUES.md` §1a-8a).
+  - Environmental caveat: validation ran on the operator's **live local site**, not an isolated wp10 site.
 - **Frappe Linter — pass** (54s; two prettier-alignment commits were required; `pre-commit run --all-files` was reproduced locally and is green).
 - **Vulnerable Dependency Check — pass** (pip-audit).
 - Node desk-adapter suite: 19 pass / 0 fail / 1 skipped (no `CHROMIUM_PATH` locally).
