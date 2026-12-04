@@ -23,7 +23,11 @@ const enhancer = fs.readFileSync(
 );
 
 const SCOPE = '.page-container[data-page-route="siraj-explorer"]';
-const UNSCOPED_ALLOW = [/^\.siraj-help-overlay/, /^\.siraj-help-glyph/, /^\.siraj-help-label/];
+const UNSCOPED_ALLOW = [
+  /^\.siraj-help-overlay/,
+  /^\.siraj-help-glyph/,
+  /^\.siraj-help-label/,
+];
 const SIRAJ_MARKER = /SIRAJ Explorer elevation/;
 // Class prefixes the elevation styles (see the bundle section).
 const SIRAJ_CLASS = /\.(sx|sd|siraj)[A-Za-z0-9_-]/;
@@ -37,7 +41,10 @@ function topLevelBlocks(source) {
     if (ch === "{") depth += 1;
     else if (ch === "}") {
       depth -= 1;
-      if (depth === 0) { blocks.push(current); current = ""; }
+      if (depth === 0) {
+        blocks.push(current);
+        current = "";
+      }
     }
   }
   return blocks;
@@ -68,11 +75,12 @@ test("every SIRAJ-class rule is scoped to the siraj-explorer page container", ()
   // comment's opening delimiter so comment-stripping sees a balanced banner.
   const markerIndex = css.search(SIRAJ_MARKER);
   const bannerStart = css.lastIndexOf("/*", markerIndex);
-  const sirajSection = css
-    .slice(bannerStart)
-    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const sirajSection = css.slice(bannerStart).replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = ruleBlocks(sirajSection);
-  assert.ok(rules.length > 100, `expected the full section, got ${rules.length} rules`);
+  assert.ok(
+    rules.length > 100,
+    `expected the full section, got ${rules.length} rules`
+  );
   const offenders = [];
   for (const { prelude } of rules) {
     if (!SIRAJ_CLASS.test(prelude)) continue;
@@ -99,7 +107,11 @@ function desk(route, pageHtml) {
     `<html><head></head><body>${pageHtml}</body></html>`
   );
   const events = {};
-  const emitter = { on: (name, fn) => { events[name] = fn; } };
+  const emitter = {
+    on: (name, fn) => {
+      events[name] = fn;
+    },
+  };
   const frappe = { router: emitter, get_route: () => route };
   const window = {};
   const context = vm.createContext({
@@ -115,7 +127,8 @@ function desk(route, pageHtml) {
   return { document, events, frappe };
 }
 
-const TABS = '<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><div class="sx-tabs"><button>Geographic map</button><button>Relationship map</button><button>Structures</button></div></div></div>';
+const TABS =
+  '<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><div class="sx-tabs"><button>Geographic map</button><button>Relationship map</button><button>Structures</button></div></div></div>';
 
 test("enhancer injects one icon per tab on the siraj-explorer page, idempotently", async () => {
   const { document } = desk(["siraj-explorer"], TABS);

@@ -22,7 +22,8 @@
 
 	function on_siraj_page() {
 		try {
-			const route = typeof frappe !== "undefined" && frappe.get_route ? frappe.get_route() : [];
+			const route =
+				typeof frappe !== "undefined" && frappe.get_route ? frappe.get_route() : [];
 			return Array.isArray(route) && route[0] === "siraj-explorer";
 		} catch (error) {
 			return false;

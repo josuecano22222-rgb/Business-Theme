@@ -201,7 +201,7 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
    Design reference: docs/design/siraj-explorer-elevated-mock.png
    ========================================================================== */
 .page-container[data-page-route="siraj-explorer"] .siraj-explorer {
-  
+
   --sx-deep: #0c5e5b;
   --sx-deep-2: #14706b;
   --sx-primary: #267b77;
@@ -211,14 +211,14 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
   --sx-ink: #1e2f2c;
   --sx-text: #233b37;
   --sx-muted: #5f7370;
-  
+
   --sx-page: linear-gradient(180deg, #f8faf9 0%, #edf2f1 100%);
   --sx-surface: #ffffff;
   --sx-subtle: #f2f6f5;
   --sx-subtle-2: #e9efec;
   --sx-line: #dfe8e6;
   --sx-line-strong: #c8d7d4;
-  
+
   --sx-r-lg: 14px;
   --sx-r: 12px;
   --sx-r-sm: 9px;
@@ -227,7 +227,7 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
   --sx-sh-md: 0 2px 4px rgba(18, 43, 40, .06), 0 12px 28px rgba(18, 43, 40, .11);
   --sx-sh-lg: 0 6px 14px rgba(18, 43, 40, .10), 0 24px 52px rgba(18, 43, 40, .17);
   --sx-focus: 0 0 0 3px rgba(198, 154, 33, .38);
-  
+
   --sx-bg: var(--sx-surface);
 }
 .page-container[data-page-route="siraj-explorer"] .page-head { background: linear-gradient(180deg, #ffffff, #fbfdfc); }
