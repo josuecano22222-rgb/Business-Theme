@@ -25,12 +25,38 @@ const draft = {
   custom_css: "body.bt-desk .widget{border-radius:6px;}",
 };
 
+// Minimal stand-in for Frappe v16's sidebar: the user menu is a frappe.ui.Dropdown
+// fed by Sidebar#user_menu_options(), so wrapping that method is the extension point.
+function sidebarClass() {
+  return class Sidebar {
+    user_menu_options() {
+      return [
+        {
+          group: "",
+          options: [
+            { name: "my-space", label: "My Space", icon: "user" },
+            { name: "settings", label: "My Settings", icon: "settings" },
+            { name: "reload", label: "Reload", icon: "rotate-ccw" },
+          ],
+        },
+        {
+          group: "",
+          options: [{ name: "logout", label: "Logout", icon: "log-out" }],
+        },
+      ];
+    }
+  };
+}
+
+function flattenMenu(sections) {
+  return sections.flatMap((section) => section.options);
+}
+
 function desk(lang = "en") {
-  const { document } = parseHTML(
-    '<html><head></head><body><div id="toolbar-user"></div></body></html>'
-  );
+  const { document } = parseHTML("<html><head></head><body></body></html>");
   const events = {};
   const emitter = { on: (name, fn) => (events[name] = fn) };
+  const Sidebar = sidebarClass();
   const frappe = {
     boot: {
       lang,
@@ -46,9 +72,12 @@ function desk(lang = "en") {
     realtime: emitter,
     session: { user: "reader@example.com" },
     get_route: () => ["Form"],
-    ui: { form: { on: (_doctype, handlers) => (events.form = handlers) } },
+    ui: {
+      Sidebar,
+      form: { on: (_doctype, handlers) => (events.form = handlers) },
+    },
   };
-  const window = { location: {} };
+  const window = { location: { reload() {} } };
   const context = vm.createContext({
     document,
     window,
@@ -56,10 +85,17 @@ function desk(lang = "en") {
     $: () => emitter,
     __: (s) => s,
   });
-  vm.runInContext(bundle.replace(/^import .*;$/m, ""), context);
+  vm.runInContext(bundle.replace(/^import .*;$/gm, ""), context);
   vm.runInContext(form, context);
   events.app_ready();
-  return { frappe, theme: frappe.business_theme, document, window, events };
+  return {
+    frappe,
+    theme: frappe.business_theme,
+    document,
+    window,
+    events,
+    Sidebar,
+  };
 }
 
 test("boot and SPA navigation follow the session language in both directions", () => {
@@ -149,34 +185,127 @@ test("form filters densities and sends unsaved editor content for compilation", 
   await button();
 });
 
+test("user menu carries a single language switch inserted before logout", () => {
+  const { frappe, Sidebar } = desk("ar");
+  const sidebar = new Sidebar();
+  const items = flattenMenu(sidebar.user_menu_options());
+  const switches = items.filter((item) => item.name === "bt-language-switch");
+  assert.equal(switches.length, 1);
+  assert.equal(switches[0].label, "Switch to English");
+  assert.equal(switches[0].icon, "languages");
+  const logoutIndex = items.findIndex((item) => item.name === "logout");
+  assert.equal(items[logoutIndex - 1].name, "bt-language-switch");
+  // The wrap must be idempotent even if the class is probed twice.
+  const again = flattenMenu(sidebar.user_menu_options());
+  assert.equal(
+    again.filter((item) => item.name === "bt-language-switch").length,
+    1
+  );
+});
+
+test("language switch defaults to Arabic outside Arabic sessions", () => {
+  const { Sidebar } = desk("en");
+  const items = flattenMenu(new Sidebar().user_menu_options());
+  assert.equal(
+    items.find((item) => item.name === "bt-language-switch").label,
+    "Switch to Arabic"
+  );
+});
+
 test("locale switch protects edits and saves only the current user's language before reloading", async () => {
-  const { document, frappe, window, events } = desk("ar");
-  events.toolbar_setup();
-  events.toolbar_setup();
-  const button = document.querySelector(".bt-language-switch");
-  assert.equal(document.querySelectorAll(".bt-language-switch").length, 1);
-  assert.equal(button.textContent, "Switch to English");
+  const { frappe, window, Sidebar } = desk("ar");
+  const sidebar = new Sidebar();
+  const button = flattenMenu(sidebar.user_menu_options()).find(
+    (item) => item.name === "bt-language-switch"
+  );
   window.cur_frm = { is_dirty: () => true };
   let warned = false;
+  let called = false;
   frappe.msgprint = () => (warned = true);
-  button.click();
+  frappe.xcall = () => {
+    called = true;
+    return Promise.resolve();
+  };
+  button.onclick();
   assert.ok(warned);
+  assert.equal(called, false);
+  // A clean form switches language and reloads.
   window.cur_frm = { is_dirty: () => false };
   let reloaded = false;
   window.location.reload = () => (reloaded = true);
+  const calls = [];
   frappe.xcall = async (method, args) => {
-    assert.equal(method, "frappe.client.set_value");
-    assert.deepEqual(
-      { ...args },
-      {
-        doctype: "User",
-        name: frappe.session.user,
-        fieldname: "language",
-        value: "en",
-      }
-    );
+    calls.push([method, args]);
   };
-  button.click();
+  button.onclick();
   await new Promise(setImmediate);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "frappe.client.set_value");
+  assert.deepEqual(
+    { ...calls[0][1] },
+    {
+      doctype: "User",
+      name: "reader@example.com",
+      fieldname: "language",
+      value: "en",
+    }
+  );
   assert.ok(reloaded);
+});
+
+test("a failed language save surfaces a message instead of reloading", async () => {
+  const { frappe, window, Sidebar } = desk("en");
+  const button = flattenMenu(new Sidebar().user_menu_options()).find(
+    (item) => item.name === "bt-language-switch"
+  );
+  window.cur_frm = { is_dirty: () => false };
+  let reloaded = false;
+  let warned = false;
+  window.location.reload = () => (reloaded = true);
+  frappe.msgprint = () => (warned = true);
+  frappe.xcall = () => Promise.reject(new Error("nope"));
+  button.onclick();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.ok(warned);
+  assert.equal(reloaded, false);
+});
+
+test("installs into a sidebar class that appears after script load", () => {
+  const { document, Event } = parseHTML(
+    "<html><head></head><body></body></html>"
+  );
+  const frappe = {
+    boot: {
+      lang: "en",
+      business_theme: {
+        active,
+        sidebars: {
+          Floating: { densities: ["Comfortable", "Spacious"], tinted: true },
+        },
+      },
+    },
+    utils: { is_rtl: () => false },
+    router: { on: () => {} },
+    realtime: { on: () => {} },
+    session: { user: "reader@example.com" },
+    get_route: () => ["List"],
+    ui: { form: { on: () => {} } },
+  };
+  const context = vm.createContext({
+    document,
+    window: { location: { reload() {} } },
+    frappe,
+    $: () => ({ on: () => {} }),
+    __: (s) => s,
+  });
+  vm.runInContext(bundle.replace(/^import .*;$/gm, ""), context);
+  // The sidebar bundle loads after the app bundle: first probes must no-op.
+  frappe.ui.Sidebar = sidebarClass();
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  const items = flattenMenu(new frappe.ui.Sidebar().user_menu_options());
+  assert.equal(
+    items.filter((item) => item.name === "bt-language-switch").length,
+    1
+  );
 });

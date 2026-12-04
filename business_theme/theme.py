@@ -23,7 +23,9 @@ def json_object(value, message):
 	if isinstance(value, str):
 		try:
 			value = json.loads(value)
-		except (ValueError, RecursionError):
+		except ValueError:
+			frappe.throw(message)
+		except RecursionError:
 			frappe.throw(message)
 	if not isinstance(value, dict):
 		frappe.throw(message)
@@ -50,15 +52,17 @@ def _hex(value, label):
 
 
 # Only reconstruct known selectors and scalar property values. Never pass through raw CSS.
-# Expand two short editor selectors to the actual v15 components so their
+# Expand two short editor selectors to the actual v16 components so their
 # declarations take precedence over Desk's more specific built-in rules.
+# Note: the editor keeps the historical "desk-sidebar" keyword; Frappe v16 renders the
+# Desk navigation panel with the ".body-sidebar" class, so that is what we emit.
 _TARGETS = {
 	".navbar": ".navbar",
 	".page-head": ".page-head",
 	".widget": ".widget",
 	".widget-title": ".widget .widget-head .widget-label .widget-title",
-	".desk-sidebar": ".desk-sidebar",
-	".standard-sidebar-item": ".desk-sidebar .standard-sidebar-item",
+	".desk-sidebar": ".body-sidebar",
+	".standard-sidebar-item": ".body-sidebar .standard-sidebar-item",
 }
 _COLOR = re.compile(
 	r"(?:#[0-9a-f]{3}|#[0-9a-f]{6}|transparent|currentcolor|var\(--bt-(?:primary|sidebar-tint)\))"

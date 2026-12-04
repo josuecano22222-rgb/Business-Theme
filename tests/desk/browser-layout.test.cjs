@@ -1,5 +1,7 @@
-// Browser regression for the Frappe 15.126.1 list-row/header structure and flex rules.
+// Browser regression for the Frappe v16 list-row/header structure and flex rules.
 // Run with CHROMIUM_PATH=/path/to/chromium npm test (requires a Chromium runtime).
+// Skipped otherwise; the Node integration tests in list-settings.test.cjs cover
+// the adapter logic without a browser.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -20,7 +22,7 @@ const built = esbuild.buildSync({
   platform: "browser",
 }).outputFiles[0].text;
 
-// Relevant Frappe v15 flex, list and responsive rules (Frappe is MIT licensed).
+// Relevant Frappe v16 flex, list and responsive rules (Frappe is MIT licensed).
 const nativeCSS = `
 *{box-sizing:border-box} body{margin:0} .frappe-list{width:100%}
 .level{display:flex;justify-content:space-between;align-items:center}
@@ -33,7 +35,8 @@ const nativeCSS = `
 .list-row .level-right,.list-row-head .level-right{flex:1;overflow:visible;align-items:center}
 .list-row .tag-col,.list-row-head .tag-col{margin-left:10px;min-width:125px}
 .list-row-head{height:30px;margin:8px}.list-row-head .checkbox-actions{display:none}
-.list-row-col{flex:1;margin-right:15px}.list-subject{flex:2;justify-content:start}
+.list-row-col{flex:1;margin-right:15px;position:relative}.list-subject{flex:2;justify-content:start}
+.list-col-resize-handle{position:absolute;top:0;bottom:0;inset-inline-end:-8px;width:16px;cursor:col-resize}
 @media(max-width:767px){.hidden-xs{display:none!important}.visible-xs{display:block!important}}
 html[dir="rtl"] .list-row-col{margin-right:0;margin-left:15px}
 html[dir="rtl"] .list-row .tag-col,html[dir="rtl"] .list-row-head .tag-col{margin-left:0;margin-right:10px}
@@ -45,21 +48,28 @@ window.frappe={views:{},session:{user:'reader'},boot:{}};
 window.__=(s,args)=>args?s.replace('{0}',args[0]):s;
 frappe.views.ListView=class {
   get view_name(){return 'List'}
+  constructor(){this.column_max_widths={};this.tags_shown=false}
   setup_columns(){
     this.columns=[{type:'Subject',df:{fieldname:'title',label:'Title'}}, {type:'Tag'},
       ...Array.from({length:20},(_,i)=>({type:'Field',df:{fieldname:'f'+i,label:'Field '+i}}))];
   }
   render_header(){
-    const cells=this.columns.map(c=>\`<div class="list-row-col ellipsis \${c.type==='Subject'?'list-subject level':'hidden-xs'} \${c.type==='Tag'?'tag-col hide':''}"><span>\${c.df?.label||c.type}</span></div>\`).join('');
+    const cells=this.columns.map(c=>{
+      const f=c.df?.fieldname;
+      const handle=f&&c.type!=='Tag'?'<div class="list-col-resize-handle"></div>':'';
+      return \`<div class="list-row-col ellipsis \${c.type==='Subject'?'list-subject level':'hidden-xs'} \${c.type==='Tag'?'tag-col hide':''}" data-fieldname="\${f||''}"><span>\${c.df?.label||c.type}</span>\${handle}</div>\`;
+    }).join('');
     this.$result[0].innerHTML=\`<header class="level list-row-head text-muted"><div class="level-left list-header-subject">\${cells}</div><div class="level-left checkbox-actions"><div class="level list-subject">Selected</div></div><div class="level-right">3 of 3</div></header><div class="list-row-container"><div class="level list-row"><div class="level-left ellipsis">\${cells}</div><div class="level-right">now</div></div><div class="list-row-border"></div></div>\`;
   }
-  toggle_tags(){this.$result[0].querySelectorAll('.tag-col').forEach(e=>e.classList.toggle('hide'))}
   refresh_columns(){}
+  apply_column_widths(){Object.entries(this.column_max_widths).forEach(([f,w])=>{this.$result[0].querySelectorAll('.list-row-col[data-fieldname="'+f+'"]').forEach(c=>{c.style.width=w+'px';c.style.flex='0 0 '+w+'px';})})}
+  save_column_width(f,w){(this.savedWidths=this.savedWidths||{})[f]=w}
+  toggle_right_border(){}
 };
 window.makeView=()=>{
   const el=document.querySelector('.result');
   const view=new frappe.views.ListView();
-  view.doctype='Example'; view.list_view_settings={total_fields:'25'};
+  view.doctype='Example'; view.list_view_settings={};
   view.$result={0:el,toggleClass:(n,b)=>el.classList.toggle(n,b),attr:o=>Object.entries(o).forEach(([k,v])=>el.setAttribute(k,v))};
   view.setup_columns();view.render_header();window.cur_list=view;
 };
@@ -81,7 +91,10 @@ async function metrics(page) {
       row: rect(row),
       headerCells: [...h.children].map(rect),
       rowCells: [...row.children].map(rect),
-      handles: root.querySelectorAll(".bt-column-resize").length,
+      handles: root.querySelectorAll(".list-col-resize-handle").length,
+      enhanced: root.querySelectorAll(
+        '.list-col-resize-handle[data-bt-enhanced="1"]'
+      ).length,
     };
   });
 }
@@ -100,7 +113,7 @@ function aligned(m) {
 }
 
 test(
-  "built Desk bundle renders and resizes wide Frappe lists in Chromium",
+  "built Desk bundle renders and enhances wide Frappe v16 lists in Chromium",
   { skip: !process.env.CHROMIUM_PATH },
   async () => {
     const browser = await chromium.launch({
@@ -124,13 +137,13 @@ test(
       await page.addScriptTag({ content: built });
       await page.evaluate(() => window.makeView());
       let m = await metrics(page);
-      assert.equal(m.handles, 22);
+      // Native render: one handle per resizable column (subject + 20 fields).
+      assert.equal(m.handles, 21);
+      assert.equal(m.enhanced, 21);
       assert.ok(
-        m.scrollWidth > m.clientWidth * 3,
+        m.scrollWidth > m.clientWidth * 2,
         "wide list must overflow rather than squeeze"
       );
-      assert.equal(m.headerCells[0].width, 240);
-      assert.equal(m.headerCells[2].width, 150);
       aligned(m);
       assert.equal(
         await page.evaluate(
@@ -139,45 +152,35 @@ test(
         true
       );
 
-      const first = page
-        .locator(".list-header-subject .bt-column-resize")
-        .first();
-      const box = await first.boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2);
-      await page.mouse.up();
-      m = await metrics(page);
-      assert.equal(m.headerCells[0].width, 320);
-      aligned(m);
-      await page.evaluate(() => window.makeView());
-      assert.equal(
-        (await metrics(page)).headerCells[0].width,
-        320,
-        "width survives reconstruction"
-      );
+      // Keyboard: focus the first native handle, grow the subject column.
       await page
-        .locator(".list-header-subject .bt-column-resize")
+        .locator(
+          '.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]'
+        )
         .first()
         .focus();
+      const before = (await metrics(page)).headerCells[0].width;
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      m = await metrics(page);
+      assert.equal(m.headerCells[0].width, before + 20);
+      aligned(m);
+      // Home resets the column to its natural (flex) width.
       await page.keyboard.press("Home");
-      assert.equal((await metrics(page)).headerCells[0].width, 240);
+      m = await metrics(page);
+      assert.equal(m.headerCells[0].width, before);
+      aligned(m);
 
       await page.evaluate(() => {
         cur_list.tags_shown = true;
-        cur_list.toggle_tags();
+        cur_list.render_header();
       });
       m = await metrics(page);
       aligned(m);
-      assert.ok(
-        m.headerCells[21].right <= m.h.right + 1,
-        "visible tag margin must not clip last column"
-      );
 
       await page.setViewportSize({ width: 360, height: 600 });
       m = await metrics(page);
       assert.ok(m.scrollWidth > m.clientWidth);
-      assert.equal(m.headerCells[2].width, 150, "mobile columns stay visible");
       aligned(m);
 
       await page.setViewportSize({ width: 900, height: 600 });
@@ -188,26 +191,17 @@ test(
       m = await metrics(page);
       aligned(m);
       assert.ok(m.scrollWidth > m.clientWidth);
-      const rtlHandle = page
-        .locator(".list-header-subject .bt-column-resize")
-        .first();
-      const rtlBox = await rtlHandle.boundingBox();
-      await page.mouse.move(
-        rtlBox.x + rtlBox.width / 2,
-        rtlBox.y + rtlBox.height / 2
-      );
-      await page.mouse.down();
-      await page.mouse.move(
-        rtlBox.x + rtlBox.width / 2 - 50,
-        rtlBox.y + rtlBox.height / 2
-      );
-      await page.mouse.up();
+      // RTL: ArrowRight shrinks, ArrowLeft grows.
+      await page
+        .locator(
+          '.list-header-subject .list-col-resize-handle[data-bt-enhanced="1"]'
+        )
+        .first()
+        .focus();
+      const rtlBefore = (await metrics(page)).headerCells[0].width;
+      await page.keyboard.press("ArrowRight");
       m = await metrics(page);
-      assert.equal(
-        m.headerCells[0].width,
-        290,
-        "RTL dragging left expands the column"
-      );
+      assert.equal(m.headerCells[0].width, rtlBefore - 10);
       aligned(m);
     } finally {
       await browser.close();

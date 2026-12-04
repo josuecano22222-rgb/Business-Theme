@@ -1,17 +1,17 @@
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from business_theme.theme import DEFAULT_PRIMARY, SIDEBARS, compile_theme
 
 from .workspace_theme import CACHE_KEY, DOCTYPE, compile_theme_preview, extend_bootinfo, get_active_theme
 
 
-class TestWorkspaceTheme(FrappeTestCase):
+class TestWorkspaceTheme(IntegrationTestCase):
 	def setUp(self):
 		self.addCleanup(frappe.db.rollback)
-		self.addCleanup(frappe.cache().delete_key, CACHE_KEY)
+		self.addCleanup(frappe.cache.delete_key, CACHE_KEY)
 
 	def new_theme(self, **values):
 		return frappe.get_doc({"doctype": DOCTYPE, "theme_name": frappe.generate_hash(length=12), **values})
@@ -59,7 +59,7 @@ class TestWorkspaceTheme(FrappeTestCase):
 		self.assertEqual(preview["variables"]["--bt-on-primary"], "#000000")
 		self.assertEqual(preview["variables"]["--bt-widget-radius"], "0px")
 		self.assertEqual(preview["variables"]["--bt-sidebar-tint"], "#234567")
-		self.assertIn("body.bt-desk .desk-sidebar", preview["custom_css"])
+		self.assertIn("body.bt-desk .body-sidebar", preview["custom_css"])
 		base.update(draft)
 		base.save()
 		base.reload()
@@ -94,7 +94,7 @@ class TestWorkspaceTheme(FrappeTestCase):
 					self.new_theme(**fields).insert()
 
 	def test_session_and_redis_invalidation_is_after_commit(self):
-		cache = frappe.cache()
+		cache = frappe.cache
 		doc = self.new_theme()
 		for hook in (doc.on_update, doc.on_trash):
 			cache.set_value(CACHE_KEY, (None, compile_theme({})))

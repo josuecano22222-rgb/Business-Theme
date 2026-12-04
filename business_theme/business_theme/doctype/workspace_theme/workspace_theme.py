@@ -42,8 +42,8 @@ class WorkspaceTheme(Document):
 
 
 def invalidate_theme():
-	# bootinfo is v15's site-prefixed hash of per-user Desk boot caches, NOT login sessions.
-	frappe.cache().delete_key([CACHE_KEY, "bootinfo"])
+	# bootinfo is a site-prefixed hash of per-user Desk boot caches, NOT login sessions.
+	frappe.cache.delete_key([CACHE_KEY, "bootinfo"])
 	frappe.publish_realtime("business_theme_changed")
 
 
@@ -54,11 +54,11 @@ def _active_theme():
 	# Tag the compiled result with its DB revision. A slow reader cannot repopulate
 	# Redis with an old default that will be used after another transaction commits.
 	revision = (row.name, row.modified) if row else None
-	cached = frappe.cache().get_value(CACHE_KEY)
+	cached = frappe.cache.get_value(CACHE_KEY)
 	if cached and cached[0] == revision:
 		return cached[1]
 	payload = compile_theme(row or {})
-	frappe.cache().set_value(CACHE_KEY, (revision, payload))
+	frappe.cache.set_value(CACHE_KEY, (revision, payload))
 	return payload
 
 

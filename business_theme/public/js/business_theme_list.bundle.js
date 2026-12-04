@@ -1,171 +1,155 @@
-// Adapt only Frappe v15's standard List view; native settings and permissions
+// Adapt only Frappe v16's standard List view; native settings and permissions
 // remain the source of truth for which fields may be displayed.
+//
+// Frappe v16 ships its own column resize (mouse drag on
+// `.list-col-resize-handle`, 50–400px clamp, persisted into the shared
+// `List View Settings.fields[].width`). This adapter no longer adds a parallel
+// resize system. Instead it:
+//   1. keeps the horizontally scrollable many-column container, and
+//   2. makes the *native* handles keyboard-accessible and resettable.
 (() => {
-	const MIN_WIDTH = 80;
-	const MAX_WIDTH = 800;
+	const MIN_WIDTH = 50; // mirrors the v16 native clamp
+	const MAX_WIDTH = 400;
 	const SUBJECT_WIDTH = 240;
 	const FIELD_WIDTH = 150;
 	const ACTIVITY_WIDTH = 180;
 	const COLUMN_GAP = 15; // Frappe's .list-row-col margin
-	const TAG_MARGIN = 10; // Frappe adds an extra inline margin to the Tag column
-	let styledColumns = 0;
-
-	function column_key(column) {
-		return `${column.type}:${column.df?.fieldname || column.type}`;
-	}
 
 	function default_width(column) {
 		return column.type === "Subject" ? SUBJECT_WIDTH : FIELD_WIDTH;
 	}
 
-	function storage_key(view) {
-		return `business_theme:list_widths:${window.location.host}:${frappe.session.user}:${view.doctype}`;
+	// Frappe fieldnames are developer-controlled [a-z0-9_] identifiers,
+	// safe to interpolate into attribute selectors.
+	function fieldname_of(column) {
+		return column?.df?.fieldname || null;
 	}
 
-	function widths(view) {
-		if (!view._bt_column_widths) {
-			view._bt_column_widths = Object.create(null);
-			try {
-				const saved = JSON.parse(window.localStorage.getItem(storage_key(view)) || "{}");
-				if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-					for (const [key, value] of Object.entries(saved)) {
-						if (Number.isFinite(value) && value >= MIN_WIDTH && value <= MAX_WIDTH) {
-							view._bt_column_widths[key] = value;
-						}
-					}
-				}
-			} catch (e) {
-				// Storage may be unavailable in private or restricted browsing modes.
-			}
-		}
-		return view._bt_column_widths;
-	}
-
-	function save_widths(view) {
-		try {
-			window.localStorage.setItem(storage_key(view), JSON.stringify(widths(view)));
-		} catch (e) {
-			// Resizing still works for the current page when storage is unavailable.
-		}
-	}
-
-	function ensure_column_rules(count) {
-		if (count <= styledColumns) return;
-		let sheet = document.getElementById("bt-list-column-widths");
-		if (!sheet) {
-			sheet = document.createElement("style");
-			sheet.id = "bt-list-column-widths";
-			document.head.appendChild(sheet);
-		}
-		let rules = "";
-		for (let i = styledColumns + 1; i <= count; i++) {
-			const header = `.bt-scrollable-list .list-header-subject > .list-row-col:nth-child(${i})`;
-			const row = `.bt-scrollable-list .list-row > .level-left > .list-row-col:nth-child(${i})`;
-			rules += `${header},${row}{flex:0 0 var(--bt-col-${i});width:var(--bt-col-${i});min-width:0;max-width:var(--bt-col-${i});}\n`;
-		}
-		sheet.appendChild(document.createTextNode(rules));
-		styledColumns = count;
-	}
-
-	function apply_widths(view) {
-		if (!view.$result || !view.columns) return;
-		const result = view.$result[0];
-		const saved = widths(view);
-		let leftWidth = 0;
-		ensure_column_rules(view.columns.length);
-		view.columns.forEach((column, index) => {
-			const width = saved[column_key(column)] ?? default_width(column);
-			result.style.setProperty(`--bt-col-${index + 1}`, `${width}px`);
-			if (column.type !== "Tag" || view.tags_shown) {
-				leftWidth += width + COLUMN_GAP + (column.type === "Tag" ? TAG_MARGIN : 0);
-			}
-		});
-		result.style.setProperty("--bt-list-left-width", `${leftWidth}px`);
-		result.style.setProperty("--bt-list-min-width", `${leftWidth + ACTIVITY_WIDTH + 15}px`);
-	}
-
-	function set_width(view, column, value, persist = false) {
-		const key = column_key(column);
-		if (value == null) delete widths(view)[key];
-		else widths(view)[key] = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(value)));
-		apply_widths(view);
-		if (persist) save_widths(view);
-	}
-
-	function add_handles(view) {
+	function apply_min_width(view) {
 		const root = view.$result?.[0];
-		const header = root?.querySelector(".list-row-head .list-header-subject");
-		if (!header || !view.columns) return;
-		// Frappe recreates the header with its Tag column hidden even if tags
-		// are currently visible in the rows.
-		const tag = header.querySelector(".tag-col");
-		if (tag) tag.classList.toggle("hide", !view.tags_shown);
-		const cells = header.querySelectorAll(":scope > .list-row-col");
-		view.columns.forEach((column, index) => {
-			const cell = cells[index];
-			if (!cell || cell.querySelector(".bt-column-resize")) return;
-			const handle = document.createElement("span");
-			const label = __(column.df?.label || column.type);
-			handle.className = "bt-column-resize";
-			handle.tabIndex = 0;
+		if (!root || !view.columns) return;
+		let leftWidth = 0;
+		for (const column of view.columns) {
+			if (column.type === "Tag" && !view.tags_shown) continue;
+			const persisted = view.column_max_widths?.[fieldname_of(column)];
+			leftWidth +=
+				(Number.isFinite(persisted) ? persisted : default_width(column)) + COLUMN_GAP;
+		}
+		root.style.setProperty(
+			"--bt-list-min-width",
+			`${Math.ceil(leftWidth + ACTIVITY_WIDTH)}px`
+		);
+	}
+
+	function column_width(view, fieldname) {
+		const tracked = view.column_max_widths?.[fieldname];
+		if (Number.isFinite(tracked)) return tracked;
+		const cell = view.$result?.[0]?.querySelector(
+			`.list-row-col[data-fieldname="${fieldname}"]`
+		);
+		return cell ? Math.round(cell.getBoundingClientRect().width) : SUBJECT_WIDTH;
+	}
+
+	function set_column_width(view, fieldname, width) {
+		const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
+		view.column_max_widths = view.column_max_widths || {};
+		view.column_max_widths[fieldname] = clamped;
+		const cells = view.$result[0].querySelectorAll(
+			`.list-row-col[data-fieldname="${fieldname}"]`
+		);
+		cells.forEach((cell) => {
+			cell.style.width = `${clamped}px`;
+			cell.style.flex = `0 0 ${clamped}px`;
+		});
+		view.apply_column_widths?.();
+		view.toggle_right_border?.();
+		try {
+			view.save_column_width?.(fieldname, clamped);
+		} catch (e) {
+			// Width still applies for this session; persistence is best-effort.
+		}
+		const handle = view.$result[0].querySelector(
+			`.list-col-resize-handle[aria-col-fieldname="${fieldname}"]`
+		);
+		handle?.setAttribute("aria-valuenow", String(clamped));
+		apply_min_width(view);
+	}
+
+	function reset_column_width(view, fieldname) {
+		if (view.column_max_widths) delete view.column_max_widths[fieldname];
+		view.$result[0]
+			.querySelectorAll(`.list-row-col[data-fieldname="${fieldname}"]`)
+			.forEach((cell) => {
+				cell.style.width = "";
+				cell.style.flex = "";
+			});
+		try {
+			view.save_column_width?.(fieldname, undefined);
+		} catch (e) {
+			// See set_column_width: visual reset already applied.
+		}
+		const handle = view.$result[0].querySelector(
+			`.list-col-resize-handle[aria-col-fieldname="${fieldname}"]`
+		);
+		handle?.setAttribute("aria-valuenow", String(column_width(view, fieldname)));
+		apply_min_width(view);
+	}
+
+	// Frappe v16 renders bare `.list-col-resize-handle` divs. Tag them with the
+	// data the keyboard handler and assistive tech need. Everything here is
+	// additive: if upstream markup changes, the guards leave the native
+	// mouse-resize path untouched.
+	function enhance_native_handles(view) {
+		const root = view.$result?.[0];
+		if (!root || view.view_name !== "List") return;
+		const header = root.querySelector(".list-row-head");
+		if (!header) return;
+		const columns_by_fieldname = Object.create(null);
+		for (const column of view.columns || []) {
+			const fieldname = fieldname_of(column);
+			if (fieldname) columns_by_fieldname[fieldname] = column;
+		}
+		header.querySelectorAll(".list-col-resize-handle").forEach((handle) => {
+			const cell = handle.closest(".list-row-col");
+			const fieldname = cell?.getAttribute("data-fieldname");
+			if (!fieldname || fieldname === "undefined") return;
+			const column = columns_by_fieldname[fieldname];
+			const label = __(column?.df?.label || fieldname);
+			if (handle.dataset.btEnhanced === "1") {
+				handle.setAttribute("aria-valuenow", String(column_width(view, fieldname)));
+				return;
+			}
+			handle.dataset.btEnhanced = "1";
+			handle.setAttribute("tabindex", "0");
 			handle.setAttribute("role", "separator");
 			handle.setAttribute("aria-orientation", "vertical");
 			handle.setAttribute("aria-label", __("Resize {0} column", [label]));
-			handle.setAttribute("aria-valuemin", MIN_WIDTH);
-			handle.setAttribute("aria-valuemax", MAX_WIDTH);
+			handle.setAttribute("aria-valuemin", String(MIN_WIDTH));
+			handle.setAttribute("aria-valuemax", String(MAX_WIDTH));
+			handle.setAttribute("aria-valuenow", String(column_width(view, fieldname)));
+			handle.setAttribute("aria-col-fieldname", fieldname);
 			handle.title = __(
 				"Drag or use arrow keys to resize; double-click or press Home to reset"
 			);
-			const current = () => widths(view)[column_key(column)] ?? default_width(column);
-			const update_aria = () => handle.setAttribute("aria-valuenow", current());
-			const direction = () => (getComputedStyle(root).direction === "rtl" ? -1 : 1);
-			update_aria();
 			handle.addEventListener("click", (event) => event.stopPropagation());
 			handle.addEventListener("dblclick", (event) => {
 				event.preventDefault();
 				event.stopPropagation();
-				set_width(view, column, null, true);
-				update_aria();
+				reset_column_width(view, fieldname);
 			});
 			handle.addEventListener("keydown", (event) => {
 				if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
 				event.preventDefault();
 				event.stopPropagation();
+				if (event.key === "Home") {
+					reset_column_width(view, fieldname);
+					return;
+				}
+				const direction = getComputedStyle(root).direction === "rtl" ? -1 : 1;
 				const delta =
-					(event.key === "ArrowRight" ? 1 : -1) *
-					direction() *
-					(event.shiftKey ? 40 : 10);
-				set_width(view, column, event.key === "Home" ? null : current() + delta, true);
-				update_aria();
+					(event.key === "ArrowRight" ? 1 : -1) * direction * (event.shiftKey ? 40 : 10);
+				set_column_width(view, fieldname, column_width(view, fieldname) + delta);
 			});
-			let drag = null;
-			handle.addEventListener("pointerdown", (event) => {
-				if (event.button !== 0) return;
-				event.preventDefault();
-				event.stopPropagation();
-				drag = {
-					id: event.pointerId,
-					x: event.clientX,
-					width: current(),
-					direction: direction(),
-				};
-				handle.setPointerCapture(event.pointerId);
-			});
-			handle.addEventListener("pointermove", (event) => {
-				if (!drag || drag.id !== event.pointerId) return;
-				set_width(view, column, drag.width + (event.clientX - drag.x) * drag.direction);
-				update_aria();
-			});
-			const end_drag = (event) => {
-				if (!drag || drag.id !== event.pointerId) return;
-				if (event.type === "pointercancel") set_width(view, column, drag.width);
-				drag = null;
-				save_widths(view);
-				update_aria();
-			};
-			handle.addEventListener("pointerup", end_drag);
-			handle.addEventListener("pointercancel", end_drag);
-			cell.appendChild(handle);
 		});
 	}
 
@@ -177,26 +161,20 @@
 		const setup_columns = proto.setup_columns;
 		if (typeof setup_columns === "function" && !setup_columns.__bt_wrapped) {
 			proto.setup_columns = function (...args) {
-				if (this.view_name !== "List") return setup_columns.apply(this, args);
-				const settings = this.list_view_settings;
-				const limit = Number(settings?.total_fields);
-				// The native hidden Tag column is not part of the selector's field count.
-				if (Number.isInteger(limit) && limit >= 4) {
-					this.list_view_settings = { ...settings, total_fields: limit + 1 };
+				const result = setup_columns.apply(this, args);
+				if (!this.$result) return result;
+				if (this.view_name !== "List") {
+					this.$result.toggleClass("bt-scrollable-list", false);
+					return result;
 				}
-				try {
-					setup_columns.apply(this, args);
-				} finally {
-					this.list_view_settings = settings;
-				}
-				if (!this.$result) return;
 				this.$result.toggleClass("bt-scrollable-list", true);
 				this.$result.attr({
 					tabindex: "0",
 					role: "region",
 					"aria-label": __("Scrollable list results"),
 				});
-				apply_widths(this);
+				apply_min_width(this);
+				return result;
 			};
 			proto.setup_columns.__bt_wrapped = true;
 		}
@@ -205,20 +183,13 @@
 		if (typeof render_header === "function" && !render_header.__bt_wrapped) {
 			proto.render_header = function (...args) {
 				const result = render_header.apply(this, args);
-				if (this.view_name === "List") add_handles(this);
+				if (this.view_name === "List") {
+					enhance_native_handles(this);
+					apply_min_width(this);
+				}
 				return result;
 			};
 			proto.render_header.__bt_wrapped = true;
-		}
-
-		const toggle_tags = proto.toggle_tags;
-		if (typeof toggle_tags === "function" && !toggle_tags.__bt_wrapped) {
-			proto.toggle_tags = function (...args) {
-				const result = toggle_tags.apply(this, args);
-				if (this.view_name === "List") apply_widths(this);
-				return result;
-			};
-			proto.toggle_tags.__bt_wrapped = true;
 		}
 
 		const refresh_columns = proto.refresh_columns;
@@ -231,14 +202,16 @@
 				this.fields = [];
 				this.set_stats();
 				await this.setup_fields();
-				return refresh_columns.call(this, meta, settings);
+				const result = await refresh_columns.call(this, meta, settings);
+				apply_min_width(this);
+				return result;
 			};
 			proto.refresh_columns.__bt_wrapped = true;
 		}
 	}
 
 	frappe.business_theme_list = {
-		version: "2",
+		version: "3",
 		install,
 		diagnostics() {
 			const view = window.cur_list;
@@ -249,7 +222,10 @@
 				doctype: view?.doctype || null,
 				view: view?.view_name || null,
 				active: !!root?.classList.contains("bt-scrollable-list"),
-				handles: root?.querySelectorAll(".bt-column-resize").length || 0,
+				handles: root?.querySelectorAll(".list-col-resize-handle").length || 0,
+				enhanced:
+					root?.querySelectorAll('.list-col-resize-handle[data-bt-enhanced="1"]')
+						.length || 0,
 				clientWidth: root?.clientWidth || 0,
 				scrollWidth: root?.scrollWidth || 0,
 			};

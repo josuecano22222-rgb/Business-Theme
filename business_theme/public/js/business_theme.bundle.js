@@ -1,5 +1,6 @@
 // The list adapter is bundled here as well, so existing Desk hooks load it.
 import "./business_theme_list.bundle.js";
+import "./siraj_elevate.bundle.js";
 
 // Desk boot already contains the validated presentation. No startup RPC or localStorage.
 (() => {
@@ -11,9 +12,13 @@ import "./business_theme_list.bundle.js";
 	let previewRequest = 0;
 	let activeRequest = 0;
 
+	function base_lang() {
+		return (frappe.boot.lang || "en").replace(/_/g, "-").split("-")[0].toLowerCase();
+	}
+
 	function sync_locale() {
 		const lang = (frappe.boot.lang || "en").replace(/_/g, "-");
-		const rtl = frappe.utils.is_rtl(lang.split("-")[0].toLowerCase());
+		const rtl = frappe.utils.is_rtl(base_lang());
 		document.documentElement.lang = lang;
 		document.documentElement.dir = document.body.dir = rtl ? "rtl" : "ltr";
 		document.body.classList.toggle("bt-rtl", rtl);
@@ -76,43 +81,88 @@ import "./business_theme_list.bundle.js";
 		if (!previewBar) apply(active);
 	}
 
-	function add_language_switch() {
-		const menu = document.getElementById("toolbar-user");
-		if (!menu || menu.querySelector(".bt-language-switch")) return;
-		const toEnglish = document.documentElement.lang.split("-")[0].toLowerCase() === "ar";
-		const button = document.createElement("button");
-		button.type = "button";
-		button.className = "dropdown-item btn-reset bt-language-switch";
-		button.textContent = toEnglish ? __("Switch to English") : __("Switch to Arabic");
-		button.addEventListener("click", async () => {
-			if (frappe.get_route()?.[0] === "Form" && window.cur_frm?.is_dirty()) {
-				frappe.msgprint(__("Save or discard your changes before switching languages."));
-				return;
-			}
-			button.disabled = true;
-			try {
-				await frappe.xcall("frappe.client.set_value", {
-					doctype: "User",
-					name: frappe.session.user,
-					fieldname: "language",
-					value: toEnglish ? "en" : "ar",
-				});
+	// Frappe v16 renders the user menu as a `frappe.ui.Dropdown` fed by
+	// `frappe.ui.Sidebar#user_menu_options()` (sidebar bottom button and the
+	// desktop dock avatar share it). There is no public hook to extend it, so the
+	// bundle wraps the prototype method before the sidebar is constructed. If the
+	// class is not available yet we retry on lifecycle events; the wrap is
+	// idempotent and leaves Desk untouched if upstream internals change.
+	function language_menu_entry() {
+		const toEnglish = base_lang() === "ar";
+		return {
+			name: "bt-language-switch",
+			label: toEnglish ? __("Switch to English") : __("Switch to Arabic"),
+			icon: "languages",
+			onclick: switch_language,
+		};
+	}
+
+	function switch_language() {
+		const toEnglish = base_lang() === "ar";
+		if (frappe.get_route()?.[0] === "Form" && window.cur_frm?.is_dirty()) {
+			frappe.msgprint(__("Save or discard your changes before switching languages."));
+			return;
+		}
+		frappe
+			.xcall("frappe.client.set_value", {
+				doctype: "User",
+				name: frappe.session.user,
+				fieldname: "language",
+				value: toEnglish ? "en" : "ar",
+			})
+			.then(() => {
 				// Frappe loads dictionaries, formats and its own RTL bundle at boot.
 				window.location.reload();
-			} finally {
-				button.disabled = false;
+			})
+			.catch(() => {
+				frappe.msgprint(__("The interface language could not be updated."));
+			});
+	}
+
+	function install_user_menu() {
+		const proto = frappe.ui?.Sidebar?.prototype;
+		if (!proto || proto.__business_theme_user_menu) return;
+		const original = proto.user_menu_options;
+		if (typeof original !== "function") return;
+		proto.__business_theme_user_menu = true;
+		proto.user_menu_options = function (...args) {
+			const sections = original.apply(this, args) || [];
+			const sectioned = sections.map((section) => ({
+				...section,
+				options: Array.isArray(section?.options) ? [...section.options] : [],
+			}));
+			const entry = language_menu_entry();
+			if (
+				sectioned.some((section) =>
+					section.options.some((item) => item?.name === entry.name)
+				)
+			)
+				return sectioned;
+			// Show "Switch to …" directly above "Logout", like v15 did.
+			for (const section of sectioned) {
+				const index = section.options.findIndex((item) => item?.name === "logout");
+				if (index !== -1) {
+					section.options.splice(index, 0, entry);
+					return sectioned;
+				}
 			}
-		});
-		menu.prepend(button);
+			sectioned.push({ group: "", options: [entry] });
+			return sectioned;
+		};
 	}
 
 	frappe.business_theme = { sync_locale, preview, end_preview, refresh_active };
 	sync_locale();
 	apply(active);
-	$(document).on("toolbar_setup", add_language_switch);
-	frappe.router.on("change", sync_locale);
+	install_user_menu();
+	frappe.router?.on?.("change", () => {
+		sync_locale();
+		install_user_menu();
+	});
+	document.addEventListener("DOMContentLoaded", install_user_menu, { once: true });
 	$(document).on("app_ready", () => {
 		sync_locale();
+		install_user_menu();
 		frappe.realtime.on("business_theme_changed", refresh_active);
 	});
 })();
