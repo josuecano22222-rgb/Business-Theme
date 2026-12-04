@@ -1,6 +1,6 @@
 # Business Theme — Frappe v16.62.2 Deployment Guide
 
-**Target release:** Frappe **v16.62.2** (`v16.62.2`, commit `5cd95b920cbf849abe4064a8f83b882d2f9f4ff2`) with the `business_theme` app at the tag/commit produced from this branch.
+**Target release:** Frappe **v16.62.2** (`v16.62.2`, commit `5cd95b920cbf849abe4064a8f83b882d2f9f4ff2`) with the `business_theme` app at tag **`v2.0.0`** (release of 2026-12-03, branch `arena/cfa78a3e-business-theme`, PR #3). Frappe Cloud / `bench get-app` installs should reference the tag: `bench get-app https://github.com/josuecano22222-rgb/Business-Theme.git --tag v2.0.0`.
 **Audience:** the engineer performing the deployment, with production access.
 **Golden rules:** staging first, backup verified before any write, no production step without an explicit go decision, rollback rehearsed (`V16_ROLLBACK_GUIDE.md`).
 
@@ -52,7 +52,7 @@ bench --site staging.example.com restore /path/to/prod-<timestamp>-<site>-databa
 #   then restore files: unpack the *-files.tar backup over sites/staging.example.com/private and public
 
 # 2. Get the migrated app from THIS branch/tag
-bench get-app business_theme <git-url> --branch arena/cfa78a3e-business-theme   # or the release tag
+bench get-app business_theme <git-url> --tag v2.0.0   # release tag; --branch remains valid during development
 
 # 3. Record versions BEFORE migrating
 bench --site staging.example.com list-apps

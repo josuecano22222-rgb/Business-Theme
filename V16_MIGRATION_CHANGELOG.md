@@ -6,6 +6,8 @@
 
 All entries are grouped by deliverable impact. "WP#" refers to `V16_MIGRATION_PLAN.md`.
 
+> **Release v2.0.0 — 2026-12-03.** This changelog is the release notes for `v2.0.0` (Frappe v16 support; breaking: drops v15). Validation boundary as of the tag: CI green on v16.62.2 (Server/Linter/Vulnerable Dependency Check), live local v16.62.2 bench evidence (install, double migrate, build, 12 integration tests OK, socketio resolved by operator), offline desk suite 26/27 (1 Chromium-conditional skip). NOT executed anywhere: browser/visual smoke, Arabic/RTL end-to-end, permissions matrix, v15-restored production clone, and visual validation of the SIRAJ Explorer elevation (build-verified only). Do not cite this release as production-ready without completing the staging gate in `V16_DEPLOYMENT_GUIDE.md`.
+
 ## SIRAJ Explorer elevation (theme-level, no `siraj_research` changes)
 
 | File | Change |

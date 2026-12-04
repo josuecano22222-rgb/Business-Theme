@@ -5,6 +5,46 @@ It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A Syste
 
 [Implementation handoff: complete JSON, Python and JavaScript code blocks](docs/workspace-theme.md)
 
+## Upgrading to v2.0.0 (Frappe v16)
+
+**Release date:** 2026-12-03 · **Breaking:** drops Frappe v15 support. **Requires Frappe ≥16.62.2,<17, Python 3.14, Node 24.**
+
+Highlights (details: [V16_MIGRATION_CHANGELOG.md](V16_MIGRATION_CHANGELOG.md)):
+
+- Requires Frappe v16.62.2+; CI runs against real v16.62.2 (MariaDB 11.8, Python 3.14, Node 24).
+- List-column width localStorage system removed in favor of Frappe v16's native 50–400px RTL-aware resize handles and `List View Settings.fields[].width` persistence (documented breaking change).
+- Language switch targets the v16 desk dock avatar menu via `user_menu_options()` instead of the v15 sidebar.
+- Boot-based theme injection, language switch, RTL logical properties, Arabic RTL support, Workspace Theme DocType, preview bar and the SIRAJ Explorer theme-level elevation are included.
+- No schema changes, no patches, no data migration. Rollback = restore pre-migration backup + restore code refs ([V16_ROLLBACK_GUIDE.md](V16_ROLLBACK_GUIDE.md)).
+
+Upgrade in place:
+
+```bash
+cd ~/frappe-bench/apps/business_theme
+git fetch upstream   # or: git fetch origin
+git checkout v2.0.0
+cd ~/frappe-bench
+bench setup requirements --python
+bench --site <site> migrate
+bench build --app business_theme
+bench --site <site> clear-cache
+bench restart
+```
+
+Fresh install from the tag (no checkout needed):
+
+```bash
+cd ~/frappe-bench
+bench get-app https://github.com/josuecano22222-rgb/Business-Theme.git --tag v2.0.0
+bench --site <site> install-app business_theme
+bench --site <site> migrate
+bench build --app business_theme
+bench restart
+```
+
+**Honest validation status (release v2.0.0):** verified in CI on real v16.62.2 (install, build, integration tests), on a live local v16.62.2 bench (install, double migrate, build, 12 integration tests OK), and offline contract tests 26/27 (1 Chromium-conditional skip). **Not verified anywhere:** browser/visual smoke, Arabic/RTL end-to-end, permissions matrix, v15-restored production clone, and visual validation of the SIRAJ Explorer elevation (build-verified only — pending the operator's bench check). Realtime (Socket.IO) is a bench-environment concern, not an app dependency. Do not use this release as evidence of production readiness without staging.
+
+
 ## Install on a bench
 
 Start in **this checkout**, outside an existing v16 bench. Use your bench directory and actual site name below. `--soft-link` lets Bench use the files in the checkout, including local changes.
