@@ -6,6 +6,20 @@
 
 All entries are grouped by deliverable impact. "WP#" refers to `V16_MIGRATION_PLAN.md`.
 
+## SIRAJ Explorer elevation (theme-level, no `siraj_research` changes)
+
+| File | Change |
+|---|---|
+| `business_theme/public/css/business_theme.bundle.css` | New "SIRAJ Explorer elevation" section: the elevated teal/gold design system for `/app/siraj-explorer` — tokens, pill tabs, floating toolbar, framed deep-teal map card, elevated records/inspector/structures cards, serif page-crumb title with gold flourish (targets the v16 breadcrumb `[aria-current="page"]` crumb), focus rings, reduced-motion. Every rule is scoped to `.page-container[data-page-route="siraj-explorer"]`; the only unscoped rules are `.siraj-help-overlay*` (body-mounted Frappe dialog) which re-declare tokens locally. See `docs/siraj-explorer-elevation.md`. |
+| `business_theme/public/js/siraj_elevate.bundle.js` | **New.** Imported by `business_theme.bundle.js`. Route-gated injector of inline SVG tab icons (globe/nodes/layers) into the existing `.sx-tabs` buttons. Idempotent, no-op elsewhere, never throws. |
+| `docs/siraj-explorer-elevation.md` | **New.** Scope contract, rollback, and bench verification steps (not yet run — no bench in this environment). |
+| `docs/design/siraj-explorer-elevated-mock.png` | **New.** Approved design reference (option 2). |
+| `tests/desk/siraj-elevate.test.cjs` | **New.** Scope-contract pinning: CSS section exists; every SIRAJ-class rule carries the page-container scope or is a documented exception; enhancer injects one icon per tab only on the `siraj-explorer` route, idempotently; no-op on other routes/markup. |
+| `tests/desk/desk.test.cjs` | Import-strip for the whole desk bundle widened from first import to all imports (bundle now imports two modules). |
+
+- `siraj_research` is **not touched**; earlier in-app work was reverted out of that clone before this landed. Canvas-drawn ocean/land and the `SIRAJ_EXPLORER_BUILD` token live in `siraj_research` by design and are out of scope here.
+- Verification honesty: `tests/desk` passes offline (25/26; skip = Chromium-dependent browser-layout regression, unchanged). **On-bench rendering not yet validated** — do not claim visual parity until the steps in `docs/siraj-explorer-elevation.md` are run on the bench.
+
 ## Dependencies and metadata (WP1)
 
 | File | Change |

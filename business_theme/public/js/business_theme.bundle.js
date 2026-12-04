@@ -1,5 +1,6 @@
 // The list adapter is bundled here as well, so existing Desk hooks load it.
 import "./business_theme_list.bundle.js";
+import "./siraj_elevate.bundle.js";
 
 // Desk boot already contains the validated presentation. No startup RPC or localStorage.
 (() => {

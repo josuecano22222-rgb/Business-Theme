@@ -85,7 +85,7 @@ function desk(lang = "en") {
     $: () => emitter,
     __: (s) => s,
   });
-  vm.runInContext(bundle.replace(/^import .*;$/m, ""), context);
+  vm.runInContext(bundle.replace(/^import .*;$/gm, ""), context);
   vm.runInContext(form, context);
   events.app_ready();
   return {
@@ -299,7 +299,7 @@ test("installs into a sidebar class that appears after script load", () => {
     $: () => ({ on: () => {} }),
     __: (s) => s,
   });
-  vm.runInContext(bundle.replace(/^import .*;$/m, ""), context);
+  vm.runInContext(bundle.replace(/^import .*;$/gm, ""), context);
   // The sidebar bundle loads after the app bundle: first probes must no-op.
   frappe.ui.Sidebar = sidebarClass();
   document.dispatchEvent(new Event("DOMContentLoaded"));

@@ -14,13 +14,13 @@
 ```
 $ cd tests/desk && npm ci && npm test
 ...
-# tests 20
-# pass 19
+# tests 26
+# pass 25
 # fail 0
 # skipped 1
 ```
 
-Files: `tests/desk/{desk.test.cjs, list-settings.test.cjs, browser-layout.test.cjs}`.
+Files: `tests/desk/{desk.test.cjs, list-settings.test.cjs, browser-layout.test.cjs, siraj-elevate.test.cjs}`.
 Coverage now exercises the v16 contract specifically: boot/SPA locale sync (LTR+RTL), tab-local preview + realtime refresh + end-preview, dirty-form guard for language switching, success/failure language-save paths, user-menu injection (idempotent, inserted before Logout, icon/label, works when the sidebar class loads after the bundle), scroll-container activation, min-width tracking (tag visibility, resized columns), native-handle keyboard enhancement (arrows, Shift-steps, clamping at 50/400px, Home/double-click reset, `aria-*` attributes, RTL direction), `refresh_columns` field rebuild, late ListView-class installation and idempotent double-wrap.
 
 **Skipped test:** `browser-layout.test.cjs` → "built Desk bundle renders and enhances wide Frappe v16 lists in Chromium" — requires `CHROMIUM_PATH`; no Chromium is available here. It was **not** run. It is a smoke test against a hand-written v16 markup fixture, not a substitute for a live site.
@@ -87,6 +87,22 @@ Executed by the operator on 2026-12-03 (not by this workspace; observed from the
   - `ls apps | grep -i theme` printed no visible line before the install step in the transcript — however install/build/tests all resolved `apps/business_theme` successfully, so the app is present; confirm with `bench --site site1.local list-apps`.
 - What this proves beyond CI: the app **installs and its DocType model syncs on a v16.62.2 bench carrying real apps and a real local database**, and its integration tests pass there. What it still does **not** prove: browser rendering/RTL smoke, permissions matrix, realtime (blocked by the socketio error), and production rollback — and the run happened on a live local site rather than an isolated one, which is the operator's call, not a defect of the app.
 
+### 1.9 SIRAJ Explorer elevation (theme-level) — offline PASS; bench NOT validated
+
+Added after the executions in §1.1–§1.8: the visual elevation of the `/app/siraj-explorer` page, implemented **entirely in this theme** (no `siraj_research` changes). What was actually run, from `tests/desk`:
+
+```
+$ cd tests/desk && npm test
+# tests 26
+# pass 25
+# fail 0
+# skipped 1
+```
+
+`siraj-elevate.test.cjs` (new) pins: the elevation CSS section of `business_theme.bundle.css` exists; **every SIRAJ-class rule** carries the `.page-container[data-page-route="siraj-explorer"]` scope (or is one of the documented `.siraj-help-overlay*` body-mounted exceptions); the enhancer injects exactly one inline SVG per tab (globe/nodes/layers) **only** on the `siraj-explorer` route, idempotently; and no-ops on other routes and on missing markup. CSS brace balance verified; `node --check`-clean enhancer; esbuild-compatible ES-module import in `business_theme.bundle.js`.
+
+**NOT validated:** the page has not been rendered anywhere (no Chromium for the fixture path, no bench in this workspace). The canvas-drawn ocean/land of the approved mock is not reproducible theme-side (Leaflet `preferCanvas`); tab icons depend on `.sx-tabs` markup order. Do not claim visual parity, RTL rendering, or focus-ring visibility on the live desk until the steps in `docs/siraj-explorer-elevation.md` are run on a v16.62.2 bench.
+
 ## 2. What was NOT executed
 
 | Item | Command (staging bench) | Status |
@@ -100,13 +116,15 @@ Executed by the operator on 2026-12-03 (not by this workspace; observed from the
 | Language switch end-to-end (user menu, save, reload) | Manual + Node fixture (logic covered) | Logic covered by Node tests; rendering **not verified** |
 | Permissions smoke (System Manager vs Workspace Manager vs Guest) | Manual on staging | Not run; unchanged code path |
 | Arabic string rendering on v16 Desk | Manual on staging | `ar.csv` updated; rendering **not verified** |
+| SIRAJ Explorer elevation rendering (LTR/RTL, focus rings, tabs, inspector, structures) | Manual browser on staging/bench | Not run — code scoped to the `siraj-explorer` page container only; offline contract tests pass (§1.9) |
+| SIRAJ Explorer elevation `bench build` asset pickup | `bench build` + `bench clear-cache` | Not run in this changeset; prior `bench build` PASSED (§1.8) does not cover this commit |
 | CI workflow on GitHub | Push/PR | **Observed green** — see §1.7 (Server, Linter, pip-audit) |
 
 ## 3. Results summary
 
 | Suite | Result | Evidence |
 |---|---|---|
-| Node Desk adapters | **PASS** (19/20 pass, 1 conditional skip) | §1.1 |
+| Node Desk adapters | **PASS** (25/26 pass, 1 conditional skip) | §1.1, §1.9 |
 | Chromium layout fixture | **SKIPPED** (no runtime) | §1.1 |
 | esbuild IIFE bundle | **PASS** | §1.2 |
 | ESLint (3 JS files) | **PASS** | §1.3 |
@@ -116,6 +134,7 @@ Executed by the operator on 2026-12-03 (not by this workspace; observed from the
 | Frappe/v16 integration tests (CI, fresh v16.62.2 site) | **PASS** (step exit 0) | §1.7 |
 | Install + migrate ×2 + full build + run-tests on live local v16.62.2 bench (site1.local) | **PASS** (12 tests, OK; skipped=3) | §1.8 |
 | `bench build` / `bench install-app` on v16.62.2 (CI) | **PASS** | §1.7 |
+| SIRAJ Explorer elevation (theme-level) | **NOT RENDERED** (offline contract tests PASS) | §1.9, §2 |
 | v15→v16 migration of a production clone; browser/RTL/permissions smoke | **NOT RUN** | §2 |
 
 ## 4. Changed-area regression reasoning
@@ -152,5 +171,6 @@ Executed by the operator on 2026-12-03 (not by this workspace; observed from the
 - [ ] All critical DocTypes function on v16 — **unverified with production data** (model sync verified on empty site).
 - [ ] Regression tests pass on v16 — verified on CI fresh site and live local bench (§1.8); production-clone staging still pending.
 - [ ] Browser smoke (RTL/Arabic, language switch, resize persistence, sidebar styles) — **not run yet**; blocked partly by the socketio spawn error for the realtime path.
+- [ ] SIRAJ Explorer elevation on a v16.62.2 bench (render, RTL, focus rings, help dialog overlay) — **not run**; offline contract tests pass (§1.9).
 
 Per the engagement rules, this app is **not** claimed production-ready from this workspace alone; staging validation is the release gate.
