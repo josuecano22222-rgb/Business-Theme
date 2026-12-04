@@ -164,3 +164,40 @@ test("enhancer leaves page markup untouched when tabs are missing", async () => 
   assert.equal(document.querySelectorAll("svg").length, 0);
   assert.match(document.body.textContent, /No tabs here/);
 });
+
+test("elevation never hides, clips, or injects text into page content", () => {
+  // Contract added 2026-12-03: the theme may style, lay out, organize, color and
+  // typeset — it must not remove or hide interface elements, must not ellipsise
+  // text, and must not inject text glyphs via CSS `content`. Rounded-frame
+  // `overflow: hidden` (map canvas, sections, aside) is layout, not hiding, and
+  // is allowed. Decorative empty-string `content` is allowed.
+  const markerIndex = css.search(SIRAJ_MARKER);
+  const bannerStart = css.lastIndexOf("/*", markerIndex);
+  const sirajSection = css.slice(bannerStart).replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = ruleBlocks(sirajSection);
+  assert.ok(rules.length > 50, "elevation section should contain many rules");
+  const forbidden = [
+    { pattern: /display\s*:\s*none/, what: "display: none" },
+    { pattern: /visibility\s*:\s*hidden/, what: "visibility: hidden" },
+    { pattern: /text-overflow\s*:\s*ellipsis/, what: "ellipsis clipping" },
+    { pattern: /content\s*:\s*"[^"]+"/, what: "injected CSS text" },
+    { pattern: /content\s*:\s*'[^']+'/, what: "injected CSS text" },
+    {
+      pattern: /-webkit-details-marker/,
+      what: "suppressed native disclosure marker",
+    },
+    {
+      pattern: /opacity\s*:\s*0(?![\d.])/,
+      what: "opacity: 0 (rule-level, not keyframes)",
+    },
+  ];
+  const offenders = [];
+  for (const rule of rules) {
+    for (const { pattern, what } of forbidden) {
+      if (pattern.test(rule.prelude) || pattern.test(rule.body)) {
+        offenders.push(`${what} in rule: ${rule.prelude.slice(0, 120)}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], "theme must not hide or clip page content");
+});

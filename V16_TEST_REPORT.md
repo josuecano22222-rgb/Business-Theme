@@ -20,6 +20,8 @@ $ cd tests/desk && npm ci && npm test
 # skipped 1
 ```
 
+(Re-run after the 2026-12-03 "styling-only" revision: **27 tests / 26 pass / 1 skipped** — see §1.9.)
+
 Files: `tests/desk/{desk.test.cjs, list-settings.test.cjs, browser-layout.test.cjs, siraj-elevate.test.cjs}`.
 Coverage now exercises the v16 contract specifically: boot/SPA locale sync (LTR+RTL), tab-local preview + realtime refresh + end-preview, dirty-form guard for language switching, success/failure language-save paths, user-menu injection (idempotent, inserted before Logout, icon/label, works when the sidebar class loads after the bundle), scroll-container activation, min-width tracking (tag visibility, resized columns), native-handle keyboard enhancement (arrows, Shift-steps, clamping at 50/400px, Home/double-click reset, `aria-*` attributes, RTL direction), `refresh_columns` field rebuild, late ListView-class installation and idempotent double-wrap.
 
@@ -93,13 +95,15 @@ Added after the executions in §1.1–§1.8: the visual elevation of the `/app/s
 
 ```
 $ cd tests/desk && npm test
-# tests 26
-# pass 25
+# tests 27
+# pass 26
 # fail 0
 # skipped 1
 ```
 
-`siraj-elevate.test.cjs` (new) pins: the elevation CSS section of `business_theme.bundle.css` exists; **every SIRAJ-class rule** carries the `.page-container[data-page-route="siraj-explorer"]` scope (or is one of the documented `.siraj-help-overlay*` body-mounted exceptions); the enhancer injects exactly one inline SVG per tab (globe/nodes/layers) **only** on the `siraj-explorer` route, idempotently; and no-ops on other routes and on missing markup. CSS brace balance verified; `node --check`-clean enhancer; esbuild-compatible ES-module import in `business_theme.bundle.js`.
+`siraj-elevate.test.cjs` (new) pins: the elevation CSS section of `business_theme.bundle.css` exists; **every SIRAJ-class rule** carries the `.page-container[data-page-route="siraj-explorer"]` scope (or is one of the documented `.siraj-help-overlay*` body-mounted exceptions); the enhancer injects exactly one inline SVG per tab (globe/nodes/layers) **only** on the `siraj-explorer` route, idempotently; and no-ops on other routes and on missing markup. A fourth test **prohibits hiding, clipping or injected text in the section**: no `display: none`, `visibility: hidden`, `text-overflow: ellipsis`, non-empty CSS `content`, `-webkit-details-marker` suppression, or rule-level `opacity: 0` — the theme may style/lay out/color/typeset only, and may not remove interface elements (rounded-frame `overflow: hidden` is allowed as corner-clipping). Text ellipsis that `siraj_research` itself applies (titles, tags, labels, names) is overridden by the theme with wrapping, so the themed view shows *more* than the unthemed app, never less. `siraj_research`'s own show/hide machinery (`.sx-panel-hidden`, `.sd-table[hidden]`, `.sd-legend:empty`, native `<details>` marker, 480px `.btn-link`) is left entirely to the app. CSS brace balance verified; `node --check`-clean enhancer; esbuild-compatible ES-module import in `business_theme.bundle.js`.
+
+**2026-12-03 revision (post-review):** the elevation previously duplicated a few of the app's own hiding rules (`.sx-panel-hidden`, `.sd-table[hidden]`, `.sd-legend:empty`, `-webkit-details-marker`, 480px `.btn-link`) and added an `↗` glyph to the primary action button plus ellipsis clipping on titles/tags/labels. Those were removed at the owner's request ("styling only — nothing removed or hidden"); the legend's border/background is now scoped behind `:not(:empty)` so an empty legend collapses without any hiding rule, and the duplicated app-owned rules are deleted (the app's own stylesheet still implements them). The desk suite grew from 26 to 27 tests accordingly.
 
 **NOT validated:** the page has not been rendered anywhere (no Chromium for the fixture path, no bench in this workspace). The canvas-drawn ocean/land of the approved mock is not reproducible theme-side (Leaflet `preferCanvas`); tab icons depend on `.sx-tabs` markup order. Do not claim visual parity, RTL rendering, or focus-ring visibility on the live desk until the steps in `docs/siraj-explorer-elevation.md` are run on a v16.62.2 bench.
 
@@ -124,7 +128,7 @@ $ cd tests/desk && npm test
 
 | Suite | Result | Evidence |
 |---|---|---|
-| Node Desk adapters | **PASS** (25/26 pass, 1 conditional skip) | §1.1, §1.9 |
+| Node Desk adapters | **PASS** (26/27 pass, 1 conditional skip) | §1.1, §1.9 |
 | Chromium layout fixture | **SKIPPED** (no runtime) | §1.1 |
 | esbuild IIFE bundle | **PASS** | §1.2 |
 | ESLint (3 JS files) | **PASS** | §1.3 |

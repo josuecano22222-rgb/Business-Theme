@@ -18,7 +18,8 @@ All entries are grouped by deliverable impact. "WP#" refers to `V16_MIGRATION_PL
 | `tests/desk/desk.test.cjs` | Import-strip for the whole desk bundle widened from first import to all imports (bundle now imports two modules). |
 
 - `siraj_research` is **not touched**; earlier in-app work was reverted out of that clone before this landed. Canvas-drawn ocean/land and the `SIRAJ_EXPLORER_BUILD` token live in `siraj_research` by design and are out of scope here.
-- Verification honesty: `tests/desk` passes offline (25/26; skip = Chromium-dependent browser-layout regression, unchanged). **On-bench rendering not yet validated** — do not claim visual parity until the steps in `docs/siraj-explorer-elevation.md` are run on the bench.
+- **2026-12-03 revision (owner review — "styling only, nothing removed or hidden"):** removed every hiding/clipping declaration from the elevation (it previously duplicated a few rules the app ships itself — `.sx-panel-hidden`, `.sd-table[hidden]`, `.sd-legend:empty`, `-webkit-details-marker`, the 480px `.btn-link` rule), removed the theme-injected `↗` glyph on the primary action, and replaced ellipsis clipping of titles/tags/labels/connection names with wrapping (the themed view shows *more* than the unthemed app, never less). Legend chrome is now scoped behind `:not(:empty)` so no hiding rule is needed. `siraj-elevate.test.cjs` gained a fourth pin forbidding `display:none` / `visibility:hidden` / ellipsis / text-valued `content` / marker suppression / rule-level `opacity:0`. Suite: **27 tests / 26 pass / 1 conditional skip**.
+- Verification honesty: `tests/desk` passes offline (26/27; skip = Chromium-dependent browser-layout regression, unchanged). **On-bench rendering not yet validated** — do not claim visual parity until the steps in `docs/siraj-explorer-elevation.md` are run on the bench.
 
 ## Dependencies and metadata (WP1)
 

@@ -29,6 +29,18 @@ The SIRAJ Explorer page (`/app/siraj-explorer`, Frappe v16 custom page
   `.page-head .es-breadcrumbs__item[aria-current="page"] .es-breadcrumbs__label`
   (verified against frappe v16.62.2 `page.html` + `breadcrumbs.js`), styled as
   a serif display label with a gold flourish.
+- **The theme never removes, hides, clips or injects page content.** It has
+  no `display: none`, no `visibility: hidden`, no `text-overflow: ellipsis`
+  and no text-valued CSS `content`. (Rounded-frame `overflow: hidden` on the
+  map canvas, sections and the inspector panel is corner-clipping of frames,
+  not hiding; `:not(:empty)` scopes the legend's border/background so an
+  empty legend renders as zero-height with no box, without any hiding rule.)
+  Where `siraj_research`'s own stylesheet clips (ellipsis on titles, tags,
+  labels, connection names, option rows, endpoint names), the elevation
+  overrides with wrapping so the themed view shows *more*, never less. The
+  app's own show/hide machinery (`.sx-panel-hidden`, `.sd-table[hidden]`,
+  `.sd-legend:empty`, the native `<details>` marker, the 480px `.btn-link`
+  rule) is the app's own code and is left entirely to the app.
 - Direction is "elevate the existing teal/gold identity", not a rebrand:
   deep teal `#0c5e5b`, antique gold `#c69a21`, warm paper surfaces.
 - RTL: the section uses logical properties (`inset-inline-start`, etc.) like
@@ -67,7 +79,11 @@ cd tests/desk && npm install && npm test
 SIRAJ-class rule is scoped to the page container (or a documented exception);
 (2) the enhancer injects exactly one icon per tab only on the
 `siraj-explorer` route, idempotently; (3) it no-ops on other routes and when
-markup is missing. The other suites (24 passing, 1 skipped — the
+markup is missing; (4) the section contains **no** hiding, content-clipping
+or CSS-injected text (no `display: none`, `visibility: hidden`,
+`text-overflow: ellipsis`, non-empty `content`, `-webkit-details-marker`
+suppression or rule-level `opacity: 0`). Rounded-frame `overflow: hidden`
+is allowed. The other suites (25 passing, 1 skipped — the
 Chromium-dependent browser-layout regression, skipped without
 `CHROMIUM_PATH`) cover the v16 migration work.
 
