@@ -7,9 +7,10 @@ html[data-bt-insights] {
 	--bt-insights-wash: color-mix(in srgb, var(--bt-insights-accent) 7%, var(--surface-base, #fff));
 	--bt-insights-ring: color-mix(in srgb, var(--bt-insights-accent) 25%, transparent);
 	--bt-insights-scroll-thumb: var(--surface-gray-5, #a8b2b1);
-	--bt-insights-scroll-thumb: color-mix(in srgb, var(--bt-insights-accent) 15%, var(--surface-gray-5, #a8b2b1) 65%);
+	--bt-insights-scroll-thumb: color-mix(in srgb, color-mix(in srgb, var(--bt-insights-accent) 15%, var(--surface-gray-5, #a8b2b1)) 30%, transparent);
 	--bt-insights-scroll-track: transparent;
 	--bt-insights-scroll-hover: var(--text-color, #334745);
+	--bt-insights-scroll-hover: color-mix(in srgb, var(--text-color, #334745) 65%, transparent);
 	scrollbar-color: var(--bt-insights-scroll-thumb) var(--bt-insights-scroll-track);
 }
 html[data-bt-insights][data-theme="dark"] {

@@ -67,10 +67,42 @@ test('transparent scrollbar defaults preserve nested, custom and hidden scroller
       const details = await page.evaluate(() => { const e=document.querySelector('#inner'); e.scrollTop=30; e.scrollLeft=40; const thumb=getComputedStyle(e,'::-webkit-scrollbar-thumb'); return {top:e.scrollTop,left:e.scrollLeft,track:getComputedStyle(e,'::-webkit-scrollbar-track').backgroundColor,thumb:thumb.backgroundColor,radius:thumb.borderRadius,hidden:getComputedStyle(document.querySelector('.hidden')).scrollbarWidth,custom:getComputedStyle(document.querySelector('.custom')).scrollbarColor,webkitHidden:getComputedStyle(document.querySelector('.hidden-webkit'),'::-webkit-scrollbar').display, overlay:getComputedStyle(document.querySelector('[data-slot=scroll-area-thumb]')).backgroundColor, overlayPointer:getComputedStyle(document.querySelector('[data-slot=scroll-area-thumb]')).pointerEvents, trackPointer:getComputedStyle(document.querySelector('[data-slot=scroll-area-scrollbar]')).pointerEvents}; });
       assert.equal(details.top, 30); assert.equal(details.left, 40);
       assert.equal(details.track, 'rgba(0, 0, 0, 0)'); assert.notEqual(details.thumb, 'rgba(0, 0, 0, 0)');
+      // Resolve modern color-mix values through canvas to assert actual alpha,
+      // not a browser-specific computed-color serialization.
+      const alpha = async color => page.evaluate(color => {
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const ctx = c.getContext('2d'); ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+      }, color);
+      assert.ok(Math.abs(await alpha(details.thumb) - 0.3) < 0.02, `${app} thumb is 30% opaque`);
+      assert.ok(Math.abs(await alpha(details.overlay) - 0.3) < 0.02, `${app} overlay thumb is 30% opaque`);
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      const darkThumb = await page.locator('#inner').evaluate(e => getComputedStyle(e, '::-webkit-scrollbar-thumb').backgroundColor);
+      assert.ok(Math.abs(await alpha(darkThumb) - 0.3) < 0.02, `${app} dark thumb remains translucent`);
+
+      const hoverColor = await page.evaluate(app => getComputedStyle(document.body).getPropertyValue(app === 'desk' ? '--bt-scrollbar-hover' : '--bt-insights-scroll-hover').trim(), app);
+      // Custom properties contain var() references; resolve them via a normal property.
+      const resolvedHover = await page.evaluate(value => { const e=document.createElement('span'); e.style.color=value; document.body.append(e); const c=getComputedStyle(e).color; e.remove(); return c; }, hoverColor);
+      assert.ok(Math.abs(await alpha(resolvedHover) - 0.65) < 0.02, `${app} hover is more visible`);
       assert.equal(details.radius, '999px'); assert.notEqual(details.overlay, 'rgba(0, 0, 0, 0)'); assert.equal(details.overlayPointer, 'auto'); assert.equal(details.trackPointer, 'none'); assert.equal(details.hidden, 'none'); assert.equal(details.custom, 'rgb(255, 0, 0) rgb(0, 0, 255)'); assert.equal(details.webkitHidden, 'none');
       await page.emulateMedia({forcedColors:'active'});
       assert.notEqual(await page.locator('#inner').evaluate(e => getComputedStyle(e).scrollbarColor), 'rgb(170, 170, 170) rgb(238, 238, 238)');
       await page.emulateMedia({forcedColors:'none'});
     }
+  } finally { await browser.close(); }
+});
+
+
+test('Siraj Explorer uses a translucent scrollbar without taking over forced colors', runBrowser, async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><style>${desk}</style><body class="bt-desk"><div class="page-container" data-page-route="siraj-explorer"><div class="sx-record-list">Items</div></div></body>`);
+    const el = page.locator('.sx-record-list');
+    assert.equal(await el.evaluate(e => getComputedStyle(e, '::-webkit-scrollbar-thumb').backgroundColor), 'rgba(50, 91, 87, 0.3)');
+    assert.equal(await el.evaluate(e => getComputedStyle(e).scrollbarColor), 'auto');
+    await page.emulateMedia({forcedColors:'active'});
+    assert.equal(await el.evaluate(e => getComputedStyle(e).scrollbarColor), 'auto');
   } finally { await browser.close(); }
 });

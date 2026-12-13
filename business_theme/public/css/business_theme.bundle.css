@@ -185,9 +185,10 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
    native scrollbar sizing and any component-specific hidden-scrollbar rules. */
 html:has(body.bt-desk) {
 	--scrollbar-thumb-color: var(--text-muted);
-	--scrollbar-thumb-color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+	--scrollbar-thumb-color: color-mix(in srgb, var(--text-muted) 30%, transparent);
 	--scrollbar-track-color: transparent;
 	--bt-scrollbar-hover: var(--text-color);
+	--bt-scrollbar-hover: color-mix(in srgb, var(--text-color) 65%, transparent);
 }
 
 @media (forced-colors: active) {
@@ -215,8 +216,9 @@ body.bt-desk {
 	--bt-shadow-float: 0 12px 36px rgb(15 32 38 / 14%), 0 2px 8px rgb(15 32 38 / 6%);
 	--scrollbar-thumb-color: var(--text-muted);
 	--scrollbar-thumb-color: color-mix(in srgb, var(--bt-primary) 18%, var(--text-muted));
-	--scrollbar-thumb-color: color-mix(in srgb, var(--bt-primary) 12%, var(--text-muted) 60%);
+	--scrollbar-thumb-color: color-mix(in srgb, color-mix(in srgb, var(--bt-primary) 15%, var(--text-muted)) 30%, transparent);
 	--bt-scrollbar-hover: var(--text-color);
+	--bt-scrollbar-hover: color-mix(in srgb, var(--text-color) 65%, transparent);
 	--scrollbar-track-color: transparent;
 }
 
@@ -851,7 +853,7 @@ body.bt-desk {
   margin: 2px 2px 10px; font-size: 14px; font-weight: 700; letter-spacing: .01em;
   color: var(--sx-ink); display: flex; align-items: center; gap: 8px;
 }
-.page-container[data-page-route="siraj-explorer"] .sx-record-list { max-height: min(58vh, 650px); overflow: auto; scrollbar-width: thin; scrollbar-color: #c2d1cf transparent; padding-inline-end: 2px; }
+.page-container[data-page-route="siraj-explorer"] .sx-record-list { max-height: min(58vh, 650px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgb(50 91 87 / 30%) transparent; padding-inline-end: 2px; }
 .page-container[data-page-route="siraj-explorer"] .sx-record-item {
   display: flex; width: 100%; align-items: center; gap: 10px;
   text-align: start; margin: 2px 0; padding: 8px 10px; min-height: 44px;
@@ -961,17 +963,28 @@ body.bt-desk {
 .page-container[data-page-route="siraj-explorer"] .sx-panel-body {
   flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
   padding: 12px 14px 18px; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: #c2d1cf transparent;
+  scrollbar-width: thin; scrollbar-color: rgb(50 91 87 / 30%) transparent;
 }
 .page-container[data-page-route="siraj-explorer"] .sx-panel-body::-webkit-scrollbar,
   .page-container[data-page-route="siraj-explorer"] .sx-record-list::-webkit-scrollbar,
   .page-container[data-page-route="siraj-explorer"] .sx-conn-list::-webkit-scrollbar { width: 8px; height: 8px; }
 .page-container[data-page-route="siraj-explorer"] .sx-panel-body::-webkit-scrollbar-thumb,
   .page-container[data-page-route="siraj-explorer"] .sx-record-list::-webkit-scrollbar-thumb,
-  .page-container[data-page-route="siraj-explorer"] .sx-conn-list::-webkit-scrollbar-thumb { background: #c2d1cf; border-radius: 8px; }
+  .page-container[data-page-route="siraj-explorer"] .sx-conn-list::-webkit-scrollbar-thumb { background: rgb(50 91 87 / 30%); border-radius: 8px; }
 .page-container[data-page-route="siraj-explorer"] .sx-panel-body::-webkit-scrollbar-thumb:hover,
   .page-container[data-page-route="siraj-explorer"] .sx-record-list::-webkit-scrollbar-thumb:hover,
-  .page-container[data-page-route="siraj-explorer"] .sx-conn-list::-webkit-scrollbar-thumb:hover { background: #9fb4b1; }
+  .page-container[data-page-route="siraj-explorer"] .sx-conn-list::-webkit-scrollbar-thumb:hover { background: rgb(50 91 87 / 65%); }
+/* Chromium prefers scrollbar-color over pseudo-element hover styling. */
+@media (forced-colors: none) {
+@supports selector(::-webkit-scrollbar) {
+.page-container[data-page-route="siraj-explorer"] .sx-panel-body,
+.page-container[data-page-route="siraj-explorer"] .sx-record-list { scrollbar-color: auto; }
+}
+}
+@media (forced-colors: active) {
+.page-container[data-page-route="siraj-explorer"] .sx-panel-body,
+.page-container[data-page-route="siraj-explorer"] .sx-record-list { scrollbar-color: auto; }
+}
 .page-container[data-page-route="siraj-explorer"] .sx-section { border: 1px solid var(--sx-line); border-radius: var(--sx-r-sm); background: var(--sx-surface); margin: 0 0 10px; overflow: hidden; }
 .page-container[data-page-route="siraj-explorer"] .sx-section[open] { box-shadow: var(--sx-sh-xs); border-color: var(--sx-line-strong); }
 .page-container[data-page-route="siraj-explorer"] .sx-section > summary {

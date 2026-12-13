@@ -5,6 +5,10 @@ It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A Syste
 
 [Implementation handoff: complete JSON, Python and JavaScript code blocks](docs/workspace-theme.md)
 
+## Version 2.0.1
+
+This maintenance release adds the Frappe 16.65 Desk and cross-app styling described below, with very translucent scrollbar thumbs that become more visible on hover. It preserves native section behavior and does not require a schema migration. The browser checks use fixtures; verify your own apps and accessibility needs on a staging bench before production.
+
 ## Desk design refresh (Frappe 16.65.0)
 
 The Desk bundle includes a unified visual layer for the page and navigation chrome, search and form controls, workspace cards, lists, dialogs, dropdowns, form and Espresso tabs, and the v16 mobile bottom navigation. Colors follow the active Workspace Theme and Frappe's surface tokens, including dark mode; sidebar density, widget sizing, RTL, native validation and saved component CSS remain under their existing controls. The layer is scoped to the themed Desk and does not change the website or Frappe interaction logic. The existing SIRAJ Explorer page-specific treatment remains in place.
