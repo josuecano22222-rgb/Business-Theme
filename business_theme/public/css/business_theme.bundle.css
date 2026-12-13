@@ -185,8 +185,9 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
    native scrollbar sizing and any component-specific hidden-scrollbar rules. */
 html:has(body.bt-desk) {
 	--scrollbar-thumb-color: var(--text-muted);
-	--scrollbar-thumb-color: color-mix(in srgb, var(--text-muted) 55%, var(--fg-color));
-	--scrollbar-track-color: var(--bg-color);
+	--scrollbar-thumb-color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+	--scrollbar-track-color: transparent;
+	--bt-scrollbar-hover: var(--text-color);
 }
 
 @media (forced-colors: active) {
@@ -213,8 +214,10 @@ body.bt-desk {
 	--bt-shadow-sm: 0 1px 2px rgb(15 32 38 / 4%), 0 5px 16px rgb(15 32 38 / 4%);
 	--bt-shadow-float: 0 12px 36px rgb(15 32 38 / 14%), 0 2px 8px rgb(15 32 38 / 6%);
 	--scrollbar-thumb-color: var(--text-muted);
-	--scrollbar-thumb-color: color-mix(in srgb, var(--bt-primary) 20%, var(--text-muted));
-	--scrollbar-track-color: var(--bg-color);
+	--scrollbar-thumb-color: color-mix(in srgb, var(--bt-primary) 18%, var(--text-muted));
+	--scrollbar-thumb-color: color-mix(in srgb, var(--bt-primary) 12%, var(--text-muted) 60%);
+	--bt-scrollbar-hover: var(--text-color);
+	--scrollbar-track-color: transparent;
 }
 
 @media (forced-colors: active) {
@@ -222,6 +225,40 @@ body.bt-desk {
 		--scrollbar-thumb-color: CanvasText;
 		--scrollbar-track-color: Canvas;
 	}
+}
+
+/* Blink/WebKit: a rounded, inset thumb over a transparent track. Chrome
+   ignores ::-webkit-scrollbar when scrollbar-color is non-auto. Reset only
+   the default, leaving component-specific colors and hidden scrollbars to
+   their owners. Firefox continues to use the native scrollbar-color tokens. */
+@media (forced-colors: none) {
+@supports selector(::-webkit-scrollbar) {
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *) {
+		scrollbar-color: auto;
+	}
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)::-webkit-scrollbar-thumb {
+		background-color: var(--scrollbar-thumb-color);
+		background-clip: padding-box;
+		border: 1px solid transparent;
+		border-radius: 999px;
+	}
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)::-webkit-scrollbar-thumb:hover,
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)::-webkit-scrollbar-thumb:active {
+		background-color: var(--bt-scrollbar-hover);
+	}
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)::-webkit-scrollbar-track,
+	:where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+}
+/* frappe-ui's overlay ScrollArea draws its own thumb, not a native scrollbar. */
+:where(body.bt-desk) [data-slot="scroll-area-thumb"] {
+	background-color: var(--scrollbar-thumb-color);
+}
+:where(body.bt-desk) [data-slot="scroll-area-thumb"]:hover,
+:where(body.bt-desk) [data-slot="scroll-area-thumb"]:active {
+	background-color: var(--bt-scrollbar-hover);
+}
 }
 
 /* Shell: a quiet canvas, a crisp top edge and a navigational rail. */
@@ -310,6 +347,42 @@ body.bt-desk {
 }
 .bt-desk :is(.form-footer, .list-paging-area, .form-dashboard-section) {
 	color: var(--text-color);
+}
+
+/* Keep Frappe's native Section click and keyboard handlers intact. In v16,
+   set_label() can remove the indicator span, so supply a visual fallback
+   only for a head that is already marked collapsible by Frappe. */
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible {
+	cursor: pointer;
+	border-radius: 8px;
+}
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible:hover {
+	background-color: var(--bt-wash);
+}
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible:focus-visible {
+	outline: 2px solid var(--bt-primary);
+	outline-offset: -2px;
+}
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible .collapse-indicator {
+	color: var(--text-color);
+	--icon-stroke: var(--text-color);
+	margin-inline-start: 8px;
+}
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible:not(:has(.collapse-indicator))::after {
+	content: "";
+	display: inline-block;
+	inline-size: 7px;
+	block-size: 7px;
+	margin-inline-start: 12px;
+	border-inline-end: 2px solid currentColor;
+	border-block-end: 2px solid currentColor;
+	transform: translateY(-2px) rotate(45deg);
+}
+.bt-desk :is(.form-section, .form-dashboard-section) > .section-head.collapsible.collapsed:not(:has(.collapse-indicator))::after {
+	transform: rotate(-45deg);
+}
+.bt-desk:dir(rtl) :is(.form-section, .form-dashboard-section) > .section-head.collapsible.collapsed:not(:has(.collapse-indicator))::after {
+	transform: rotate(135deg);
 }
 
 /* SIRAJ can relocate raw field controls directly into a row instead of

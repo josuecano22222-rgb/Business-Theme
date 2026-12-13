@@ -7,8 +7,9 @@ html[data-bt-insights] {
 	--bt-insights-wash: color-mix(in srgb, var(--bt-insights-accent) 7%, var(--surface-base, #fff));
 	--bt-insights-ring: color-mix(in srgb, var(--bt-insights-accent) 25%, transparent);
 	--bt-insights-scroll-thumb: var(--surface-gray-5, #a8b2b1);
-	--bt-insights-scroll-thumb: color-mix(in srgb, var(--bt-insights-accent) 20%, var(--surface-gray-5, #a8b2b1));
-	--bt-insights-scroll-track: var(--surface-gray-2, #f2f5f4);
+	--bt-insights-scroll-thumb: color-mix(in srgb, var(--bt-insights-accent) 15%, var(--surface-gray-5, #a8b2b1) 65%);
+	--bt-insights-scroll-track: transparent;
+	--bt-insights-scroll-hover: var(--text-color, #334745);
 	scrollbar-color: var(--bt-insights-scroll-thumb) var(--bt-insights-scroll-track);
 }
 html[data-bt-insights][data-theme="dark"] {
@@ -27,12 +28,33 @@ html[data-bt-insights][data-theme="dark"] {
 :where(html[data-bt-insights]) :where(body, body *) {
 	scrollbar-color: var(--bt-insights-scroll-thumb) var(--bt-insights-scroll-track);
 }
-:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-thumb {
-	background-color: var(--bt-insights-scroll-thumb);
-}
-:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-track,
-:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-corner {
-	background-color: var(--bt-insights-scroll-track);
+@media (forced-colors: none) {
+	@supports selector(::-webkit-scrollbar) {
+		html[data-bt-insights], :where(html[data-bt-insights]) :where(body, body *) {
+			scrollbar-color: auto;
+		}
+		:where(html[data-bt-insights], html[data-bt-insights] body, html[data-bt-insights] body *)::-webkit-scrollbar-thumb {
+			background-color: var(--bt-insights-scroll-thumb);
+			background-clip: padding-box;
+			border: 1px solid transparent;
+			border-radius: 999px;
+		}
+		:where(html[data-bt-insights], html[data-bt-insights] body, html[data-bt-insights] body *)::-webkit-scrollbar-thumb:hover,
+		:where(html[data-bt-insights], html[data-bt-insights] body, html[data-bt-insights] body *)::-webkit-scrollbar-thumb:active {
+			background-color: var(--bt-insights-scroll-hover);
+		}
+		:where(html[data-bt-insights], html[data-bt-insights] body, html[data-bt-insights] body *)::-webkit-scrollbar-track,
+		:where(html[data-bt-insights], html[data-bt-insights] body, html[data-bt-insights] body *)::-webkit-scrollbar-corner {
+			background-color: transparent;
+		}
+	}
+	:where(html[data-bt-insights]) [data-slot="scroll-area-thumb"] {
+		background-color: var(--bt-insights-scroll-thumb);
+	}
+	:where(html[data-bt-insights]) [data-slot="scroll-area-thumb"]:hover,
+	:where(html[data-bt-insights]) [data-slot="scroll-area-thumb"]:active {
+		background-color: var(--bt-insights-scroll-hover);
+	}
 }
 
 /* Insights 3.50 workbook chrome does not expose slots. These compound

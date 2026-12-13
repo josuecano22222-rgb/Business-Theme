@@ -31,7 +31,12 @@ test("Desk design layer parses and targets both Frappe tab generations and mobil
   for (const [, raw] of rules) {
     const selector = raw.trim();
     if (!selector || selector.startsWith("@")) continue;
-    assert.ok(selector.split(",\n").every((part) => part.trim().startsWith(".bt-desk") || part.trim().startsWith("body.bt-desk")), selector);
+    assert.ok(selector.split(",\n").every((part) => {
+      part = part.trim();
+      return part.startsWith(".bt-desk") || part.startsWith("body.bt-desk") ||
+        part.startsWith(":where(body.bt-desk)") ||
+        part.startsWith(":where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)");
+    }), selector);
   }
 });
 
