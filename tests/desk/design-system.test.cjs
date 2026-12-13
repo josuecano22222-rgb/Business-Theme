@@ -39,6 +39,8 @@ test("theme styling respects Desk scope, focus, validation, mobile and dark toke
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
   const page = await browser.newPage({ viewport: { width: 375, height: 700 } });
   try {
+    // Avoid sampling the middle of the input's border-color transition.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setContent(`<!doctype html><html><head><style>
       :root { --fg-color: #fff; --card-bg: #fff; --bg-color: #f4f5f6; --subtle-fg: #eee;
         --border-color: #d9d9d9; --control-bg: #f2f2f2; --text-color: #222;

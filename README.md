@@ -9,6 +9,8 @@ It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A Syste
 
 The Desk bundle includes a unified visual layer for the page and navigation chrome, search and form controls, workspace cards, lists, dialogs, dropdowns, form and Espresso tabs, and the v16 mobile bottom navigation. Colors follow the active Workspace Theme and Frappe's surface tokens, including dark mode; sidebar density, widget sizing, RTL, native validation and saved component CSS remain under their existing controls. The layer is scoped to the themed Desk and does not change the website or Frappe interaction logic. The existing SIRAJ Explorer page-specific treatment remains in place.
 
+Shared form sections, field labels and scrollbar colors are styled across themed Desk pages; scrollbar sizing and intentionally hidden scrollbars remain native. SIRAJ-relocated location fields receive responsive spacing on any DocType, without changing the map's layers or controls. The separate Insights stylesheet applies matching scrollbar colors without changing its own scrolling behavior.
+
 After updating the app, run `bench build --app business_theme`, clear the site cache, restart the bench and hard-refresh Desk. The CSS targets the component markup in Frappe 16.65.0; verify on your own site, especially custom apps and unusual controls. Run `npm ci --prefix tests/desk && npm test --prefix tests/desk` for the Desk suite; set `CHROMIUM_PATH` to run the optional browser layout and visual-contract tests. Those fixtures are not a substitute for a live Frappe site.
 
 ### Cross-app integration

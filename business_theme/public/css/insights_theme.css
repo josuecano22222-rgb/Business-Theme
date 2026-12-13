@@ -6,9 +6,33 @@ html[data-bt-insights] {
 	--bt-insights-line: color-mix(in srgb, var(--bt-insights-accent) 12%, var(--outline-gray-2, #dedede));
 	--bt-insights-wash: color-mix(in srgb, var(--bt-insights-accent) 7%, var(--surface-base, #fff));
 	--bt-insights-ring: color-mix(in srgb, var(--bt-insights-accent) 25%, transparent);
+	--bt-insights-scroll-thumb: var(--surface-gray-5, #a8b2b1);
+	--bt-insights-scroll-thumb: color-mix(in srgb, var(--bt-insights-accent) 20%, var(--surface-gray-5, #a8b2b1));
+	--bt-insights-scroll-track: var(--surface-gray-2, #f2f5f4);
+	scrollbar-color: var(--bt-insights-scroll-thumb) var(--bt-insights-scroll-track);
 }
 html[data-bt-insights][data-theme="dark"] {
 	--bt-insights-accent: #68c9bf;
+}
+
+@media (forced-colors: active) {
+	html[data-bt-insights] {
+		--bt-insights-scroll-thumb: CanvasText;
+		--bt-insights-scroll-track: Canvas;
+	}
+}
+
+/* Low-specificity colors preserve components that intentionally hide or
+   customize their own scrollbars, including editors and overlay panels. */
+:where(html[data-bt-insights]) :where(body, body *) {
+	scrollbar-color: var(--bt-insights-scroll-thumb) var(--bt-insights-scroll-track);
+}
+:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-thumb {
+	background-color: var(--bt-insights-scroll-thumb);
+}
+:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-track,
+:where(html[data-bt-insights]) :where(body, body *)::-webkit-scrollbar-corner {
+	background-color: var(--bt-insights-scroll-track);
 }
 
 /* Insights 3.50 workbook chrome does not expose slots. These compound
