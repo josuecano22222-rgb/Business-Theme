@@ -182,6 +182,305 @@ body .bt-scrollable-list .list-col-resize-handle:focus-visible {
 }
 
 /* ============================================================================
+   Business Theme / Desk design system
+   Visual-only refinements for Frappe 16.65: keep Frappe's layout, interaction,
+   validation states and mobile safe-area calculations in charge. All colors
+   derive from the active Workspace Theme and Frappe's light/dark surface tokens.
+   ========================================================================== */
+body.bt-desk {
+	--bt-surface: var(--card-bg, var(--fg-color));
+	--bt-surface-raised: var(--fg-color);
+	--bt-stroke: var(--border-color);
+	--bt-stroke: color-mix(in srgb, var(--bt-primary) 12%, var(--border-color));
+	--bt-wash: var(--subtle-fg);
+	--bt-wash: color-mix(in srgb, var(--bt-primary) 7%, var(--fg-color));
+	--bt-halo: color-mix(in srgb, var(--bt-primary) 22%, transparent);
+	--bt-shadow-sm: 0 1px 2px rgb(15 32 38 / 4%), 0 5px 16px rgb(15 32 38 / 4%);
+	--bt-shadow-float: 0 12px 36px rgb(15 32 38 / 14%), 0 2px 8px rgb(15 32 38 / 6%);
+}
+
+/* Shell: a quiet canvas, a crisp top edge and a navigational rail. */
+.bt-desk .page-container {
+	background-image: linear-gradient(180deg, var(--bt-wash), transparent 220px);
+}
+.bt-desk :is(.navbar, .page-head) {
+	background-color: var(--bt-surface-raised);
+	border-block-end: 1px solid var(--bt-stroke);
+}
+.bt-desk .page-head {
+	box-shadow: 0 1px 0 rgb(15 32 38 / 2%);
+}
+.bt-desk :is(.page-title, .es-breadcrumbs__item[aria-current="page"], .title-text) {
+	letter-spacing: -0.015em;
+}
+.bt-desk:lang(ar) :is(.page-title, .es-breadcrumbs__item[aria-current="page"], .title-text) {
+	letter-spacing: normal;
+}
+.bt-desk .body-sidebar {
+	border-color: var(--bt-stroke);
+}
+.bt-desk .body-sidebar .standard-sidebar-item {
+	border-radius: 8px;
+	transition: background-color 160ms ease, border-color 160ms ease;
+}
+.bt-desk .body-sidebar .standard-sidebar-item.active-sidebar {
+	background-color: var(--bt-wash);
+}
+.bt-desk .body-sidebar .standard-sidebar-item:not(.active-sidebar):hover {
+	background-color: var(--subtle-fg);
+}
+.bt-desk .body-sidebar .standard-sidebar-item.active-sidebar .sidebar-item-label {
+	font-weight: 600;
+}
+.bt-desk .dock {
+	border: 1px solid var(--bt-stroke);
+	box-shadow: var(--bt-shadow-float);
+}
+
+/* Cards and work surfaces. Sizing remains controlled by Workspace Theme. */
+.bt-desk .widget {
+	background-color: var(--bt-surface);
+	border: 1px solid var(--bt-stroke);
+	box-shadow: var(--bt-shadow-sm);
+}
+.bt-desk .widget .widget-head .widget-label .widget-title {
+	font-weight: 600;
+}
+.bt-desk :is(.layout-main-section.frappe-card, .form-page, .dashboard-view-prompt) {
+	border-color: var(--bt-stroke);
+	border-radius: 12px;
+}
+.bt-desk :is(.page-form, .form-tabs-list) {
+	background-color: var(--bt-surface);
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is(.list-row-head, .grid-heading-row) {
+	background-color: var(--bt-wash);
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is(.list-row-container, .grid-row) {
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is(.list-row, .grid-row):hover {
+	background-color: var(--bt-wash);
+}
+
+/* Inputs, including page filters, search and the form's lower comment composer.
+   Don't style checkboxes, switches, read-only values or grid geometry. */
+.bt-desk :is(.form-control, .search-bar input, .search-dialog .search-input):not([type="checkbox"]):not([type="radio"]) {
+	border: 1px solid var(--bt-stroke);
+	border-radius: 8px;
+	background-color: var(--control-bg);
+	color: var(--text-color);
+	transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.bt-desk :is(.form-control, .search-bar input, .search-dialog .search-input):not([type="checkbox"]):not([type="radio"]):focus {
+	border-color: var(--bt-primary);
+	box-shadow: 0 0 0 3px var(--bt-halo);
+}
+.bt-desk :is(.form-control, .search-bar input)::placeholder {
+	color: var(--text-muted);
+	opacity: 1;
+}
+.bt-desk :is(.form-control, .search-bar input):disabled {
+	cursor: not-allowed;
+}
+.bt-desk .comment-input-container .ql-editor {
+	border-radius: 8px;
+	border-color: var(--bt-stroke);
+}
+.bt-desk .comment-input-container .ql-editor:focus {
+	border-color: var(--bt-primary);
+	box-shadow: 0 0 0 3px var(--bt-halo);
+}
+
+/* Native validation keeps its own error color, including while focused. */
+.bt-desk .frappe-control.has-error input.form-control:not([type="checkbox"]):not([type="radio"]),
+.bt-desk .grid-body .has-error .form-control:not([type="checkbox"]):not([type="radio"]),
+.bt-desk .form-control.invalid:not([type="checkbox"]):not([type="radio"]) {
+	border-color: var(--error-border);
+}
+.bt-desk .frappe-control.has-error input.form-control:not([type="checkbox"]):not([type="radio"]):focus,
+.bt-desk .grid-body .has-error .form-control:not([type="checkbox"]):not([type="radio"]):focus,
+.bt-desk .form-control.invalid:not([type="checkbox"]):not([type="radio"]):focus {
+	border-color: var(--error-border);
+	box-shadow: 0 0 0 3px var(--error-bg);
+}
+.bt-desk .es-combobox {
+	border-radius: 8px;
+}
+.bt-desk .es-combobox:not(.has-error):focus-visible,
+.bt-desk .frappe-control:not(.has-error) .es-combobox:has(.es-combobox__value:focus) {
+	outline-color: var(--bt-primary);
+}
+
+/* Frappe's legacy controls and v16 Espresso actions coexist. */
+.bt-desk :is(.btn, .es-button) {
+	border-radius: 8px;
+	transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.bt-desk .btn.btn-primary {
+	border-color: var(--bt-primary);
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--bt-primary) 22%, transparent);
+}
+.bt-desk .btn.btn-primary:hover:not(:disabled) {
+	color: var(--bt-on-primary);
+	background-color: var(--bt-primary);
+	filter: brightness(0.94);
+}
+/* Only the page's primary action is branded; red/destructive Espresso buttons
+   and other solid buttons retain their semantic Frappe colors. */
+.bt-desk .page-actions .es-button.primary-action:not([data-theme="red"]) {
+	background-color: var(--bt-primary);
+	border-color: var(--bt-primary);
+	color: var(--bt-on-primary);
+}
+.bt-desk .page-actions .es-button.primary-action:not([data-theme="red"]):hover:not(:disabled) {
+	filter: brightness(0.94);
+}
+.bt-desk :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+	outline: 2px solid var(--bt-primary);
+	outline-offset: 2px;
+}
+
+/* Both generations of tabs: preserve Frappe's overflow and animated indicator. */
+.bt-desk :is(.nav-tabs, .form-tabs-list, .es-tabs__list) {
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is(.nav-tabs .nav-link, .form-tabs-list .form-tabs .nav-item .nav-link, .es-tabs__tab) {
+	transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.bt-desk :is(.nav-tabs .nav-link, .form-tabs-list .form-tabs .nav-item .nav-link):hover {
+	color: var(--text-color);
+	border-color: transparent transparent var(--bt-stroke);
+}
+.bt-desk :is(.nav-tabs .nav-link.active, .form-tabs-list .form-tabs .nav-item .nav-link.active) {
+	color: var(--text-color);
+	font-weight: 600;
+	border-block-end: 2px solid var(--bt-primary);
+}
+.bt-desk .es-tabs__tab[aria-selected="true"] {
+	color: var(--text-color);
+	font-weight: 600;
+}
+.bt-desk .es-tabs__indicator {
+	background-color: var(--bt-primary);
+}
+.bt-desk .es-tab-buttons:not([data-type]) {
+	background-color: var(--bt-wash);
+}
+.bt-desk .es-tab-buttons .es-pill[data-state="active"] {
+	font-weight: 600;
+}
+
+/* Floating layers, pagination and the lower form area share the same finish. */
+.bt-desk :is(.dropdown-menu, .awesomplete > ul, .modal-content, .popover, .es-menu) {
+	border: 1px solid var(--bt-stroke);
+	border-radius: 12px;
+	box-shadow: var(--bt-shadow-float);
+}
+.bt-desk :is(.modal-header, .modal-footer) {
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is(.dropdown-item, .awesomplete > ul > li) {
+	border-radius: 6px;
+}
+.bt-desk :is(.form-footer, .list-paging-area) {
+	border-color: var(--bt-stroke);
+}
+
+/* v16 mobile-nav is a light-DOM custom element. Never change its host's
+   positioning, height or safe-area padding; those belong to Frappe. */
+.bt-desk frappe-mobile-nav.desk-mobile-nav [data-slot="mobile-nav"] {
+	background-color: var(--bt-surface-raised);
+	border-color: var(--bt-stroke);
+	box-shadow: 0 -4px 20px rgb(15 32 38 / 6%);
+}
+.bt-desk frappe-mobile-nav.desk-mobile-nav [data-slot="mobile-nav-item"][data-state="active"] {
+	color: var(--text-color);
+	box-shadow: inset 0 2px var(--bt-primary);
+}
+.bt-desk frappe-mobile-nav.desk-mobile-nav [data-slot="mobile-nav-item"]:focus-visible {
+	outline: 2px solid var(--bt-primary);
+	outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bt-desk :is(.body-sidebar .standard-sidebar-item, .form-control, .search-bar input, .btn, .es-button, .nav-tabs .nav-link, .es-tabs__tab) {
+		transition: none;
+	}
+}
+
+/* frappe-ui components can also be mounted as Desk islands. Keep the native
+   selected and invalid states; do not target editors or generic inputs. */
+.bt-desk :is([data-slot="tab-list"], [data-slot="tab-buttons"]) {
+	border-color: var(--bt-stroke);
+}
+.bt-desk :is([data-slot="tab-trigger"], [data-slot="tab-button"])[data-state="active"] {
+	font-weight: 600;
+}
+.bt-desk [data-slot="tab-list"][data-variant="underline"] [data-slot="tab-indicator"] > div {
+	background-color: var(--bt-primary);
+}
+.bt-desk [data-slot="control"]:not([type="checkbox"]):not([type="radio"]):not([aria-invalid="true"]):focus-visible {
+	outline: 2px solid var(--bt-primary);
+	outline-offset: 1px;
+}
+
+/* Camera Archive 2.0: align the filter bar, playback bar and analysis surfaces
+   without touching Leaflet layers, map sizing, status colors or hit targets. */
+.bt-desk .cam-map-toolbar {
+	padding: 14px;
+	margin-block: 10px;
+	border: 1px solid var(--bt-stroke);
+	border-radius: 12px;
+	background: var(--bt-surface);
+	box-shadow: var(--bt-shadow-sm);
+}
+.bt-desk .cam-map-toolbox {
+	border: 1px solid var(--bt-stroke);
+	border-radius: 12px;
+	background: var(--bt-surface);
+	box-shadow: var(--bt-shadow-sm);
+}
+.bt-desk :is(.cam-map-sidebar, .cam-map-insights, .cam-map-kpi, .cam-ne-panel, .cam-overview-kpi, .cam-overview-chart-card, .cam-overview-directory-card) {
+	border-color: var(--bt-stroke);
+	box-shadow: var(--bt-shadow-sm);
+}
+.bt-desk :is(.cam-map-insights, .cam-overview-kpi, .cam-overview-chart-card, .cam-overview-directory-card) {
+	background: var(--bt-surface);
+}
+.bt-desk :is(.cam-map-insight-heading h3, .cam-overview-intro h2, .cam-overview-directory-heading h2) {
+	letter-spacing: -0.02em;
+}
+.bt-desk:lang(ar) :is(.cam-map-insight-heading h3, .cam-overview-intro h2, .cam-overview-directory-heading h2) {
+	letter-spacing: normal;
+}
+.bt-desk .cam-map-time {
+	accent-color: var(--bt-primary);
+}
+.bt-desk .cam-overview-link:hover {
+	background: var(--bt-wash);
+	border-color: var(--bt-stroke);
+}
+.bt-desk .cam-overview-link:focus-visible {
+	outline: 2px solid var(--bt-primary);
+	outline-offset: 2px;
+}
+
+/* Siraj's catalogue and hierarchy are rendered within normal Desk forms, not
+   the Explorer page. Retain warnings and semantic hierarchy colors. */
+.bt-desk :is(.siraj-catalogue, .siraj-hierarchy) {
+	border-color: var(--bt-stroke);
+	border-radius: 12px;
+	background-color: var(--bt-surface);
+	box-shadow: var(--bt-shadow-sm);
+}
+.bt-desk :is(.siraj-catalogue-head, .siraj-hierarchy-head) {
+	border-color: var(--bt-stroke);
+}
+
+/* ============================================================================
    SIRAJ Explorer elevation — theme-level restyle (visual layer only)
    ----------------------------------------------------------------------------
    Ports the elevated institutional design system for the SIRAJ Explorer page

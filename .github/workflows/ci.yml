@@ -55,6 +55,9 @@ jobs:
           node-version: 24
           check-latest: true
 
+      - name: Test Insights shell integration
+        run: python -m unittest discover -s tests/unit -v
+
       - name: Test Desk interactions
         working-directory: tests/desk
         run: npm ci && npm test
