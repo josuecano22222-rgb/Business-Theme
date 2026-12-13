@@ -1,9 +1,29 @@
 # Business Theme · Workspace Theme Engine
 
 A Desk theme app for **Frappe v16.62.2** (target release, `version-16` line), including ERPNext sites on that framework.
-It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A System Manager designs a theme once; English and Arabic users see the same design in their own language and reading direction. The app does not change the website, login page, print formats or Frappe core.
+It requires **Python 3.14** and **Node 24**, matching Frappe v16 itself. A System Manager designs a theme once; English and Arabic users see the same design in their own language and reading direction. The app does not change ordinary website pages, the login page, print formats or Frappe core; the separate Insights app is themed as described below.
 
 [Implementation handoff: complete JSON, Python and JavaScript code blocks](docs/workspace-theme.md)
+
+## Version 2.0.1
+
+This maintenance release adds the Frappe 16.65 Desk and cross-app styling described below, with very translucent scrollbar thumbs that become more visible on hover. It preserves native section behavior and does not require a schema migration. The browser checks use fixtures; verify your own apps and accessibility needs on a staging bench before production.
+
+## Desk design refresh (Frappe 16.65.0)
+
+The Desk bundle includes a unified visual layer for the page and navigation chrome, search and form controls, workspace cards, lists, dialogs, dropdowns, form and Espresso tabs, and the v16 mobile bottom navigation. Colors follow the active Workspace Theme and Frappe's surface tokens, including dark mode; sidebar density, widget sizing, RTL, native validation and saved component CSS remain under their existing controls. The layer is scoped to the themed Desk and does not change the website or Frappe interaction logic. The existing SIRAJ Explorer page-specific treatment remains in place.
+
+Shared form sections and field labels are styled across themed Desk pages. Native Frappe collapsible sections retain their own click, Enter, state and dependency behavior, with a clearer indicator and focus treatment; a purely visual indicator also covers Frappe’s `set_label()` removing its icon. Only sections configured as collapsible by the DocType are interactive: app-generated sections without native collapse metadata are not converted. SIRAJ-relocated location fields receive responsive spacing without changing the map’s layers or controls. Desk and Insights use transparent scrollbar tracks and theme-adaptive thumbs where supported, including frappe-ui ScrollArea thumbs, while preserving native sizing, intentional hiding, component overrides and forced-colors behavior. Custom scrollbars implemented independently by other apps may retain their own styling.
+
+After updating the app, run `bench build --app business_theme`, clear the site cache, restart the bench and hard-refresh Desk. The CSS targets the component markup in Frappe 16.65.0; verify on your own site, especially custom apps and unusual controls. Run `npm ci --prefix tests/desk && npm test --prefix tests/desk` for the Desk suite; set `CHROMIUM_PATH` to run the optional browser layout and visual-contract tests. Those fixtures are not a substitute for a live Frappe site.
+
+### Cross-app integration
+
+Camera Archive 2.0's map filters, tool/playback bar, geography panel and overview cards, and Siraj Research 2.10.3's catalogue and hierarchy panels receive scoped Desk refinements. Map tiles, pins, drawing tools, status colors and layout are left to their owning apps. The existing Explorer-specific design remains separate.
+
+Insights is a standalone Vue app, not a Desk page. For the recognizable Insights HTML shell only, a Frappe `after_request` hook adds a versioned, same-origin Insights stylesheet. It supports the configured `insights_path`, SPA navigation, body-mounted dialogs, dark mode and frappe-ui tabs and controls, without altering app code or API responses. The hook leaves unrelated routes, encoded/streamed responses and unrecognized shells untouched. To disable it, set `business_theme_insights` to `false` in the site's config and restart. Insights uses the built-in teal accent (and its own theme setting), **not** the active Workspace Theme's custom accent or preview; its isolated boot does not contain that payload. A restrictive Content Security Policy must allow same-origin styles. The integration targets the public Insights v3.50.0 source; `3.50.0-dev` builds can differ and should be checked on the installed site.
+
+Standalone response-hook tests: `python3 -m unittest discover -s tests/unit -v`. The optional Chromium tests cover representative markup, not a running multi-app bench.
 
 ## Upgrading to v2.0.0 (Frappe v16)
 

@@ -30,17 +30,17 @@ const nativeCSS = `
 .level-left{justify-content:flex-start}.level-right{justify-content:flex-end}
 .ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .hide{display:none!important} .list-row-container{display:flex;flex-direction:column;padding:0 8px}
-.list-row,.list-row-head{padding:15px 15px 15px 0;height:40px}
+.list-row{padding:0;height:40px}.list-row-container:first-child{padding:0}
 .list-row .level-left,.list-row-head .level-left{flex:4;min-width:80%}
-.list-row .level-right,.list-row-head .level-right{flex:1;overflow:visible;align-items:center}
+.list-row .level-right,.list-row-head .level-right{flex:0 0 180px;overflow:visible;align-items:center}
 .list-row .tag-col,.list-row-head .tag-col{margin-left:10px;min-width:125px}
-.list-row-head{height:30px;margin:8px}.list-row-head .checkbox-actions{display:none}
+.list-row-head{height:30px;padding:0 8px}.list-row-head .checkbox-actions{display:none}
 .list-row-col{flex:1;margin-right:15px;position:relative}.list-subject{flex:2;justify-content:start}
 .list-col-resize-handle{position:absolute;top:0;bottom:0;inset-inline-end:-8px;width:16px;cursor:col-resize}
 @media(max-width:767px){.hidden-xs{display:none!important}.visible-xs{display:block!important}}
 html[dir="rtl"] .list-row-col{margin-right:0;margin-left:15px}
 html[dir="rtl"] .list-row .tag-col,html[dir="rtl"] .list-row-head .tag-col{margin-left:0;margin-right:10px}
-html[dir="rtl"] .list-row,html[dir="rtl"] .list-row-head{padding-right:0;padding-left:15px}
+
 `;
 
 const nativeHarness = `
@@ -59,7 +59,8 @@ frappe.views.ListView=class {
       const handle=f&&c.type!=='Tag'?'<div class="list-col-resize-handle"></div>':'';
       return \`<div class="list-row-col ellipsis \${c.type==='Subject'?'list-subject level':'hidden-xs'} \${c.type==='Tag'?'tag-col hide':''}" data-fieldname="\${f||''}"><span>\${c.df?.label||c.type}</span>\${handle}</div>\`;
     }).join('');
-    this.$result[0].innerHTML=\`<header class="level list-row-head text-muted"><div class="level-left list-header-subject">\${cells}</div><div class="level-left checkbox-actions"><div class="level list-subject">Selected</div></div><div class="level-right">3 of 3</div></header><div class="list-row-container"><div class="level list-row"><div class="level-left ellipsis">\${cells}</div><div class="level-right">now</div></div><div class="list-row-border"></div></div>\`;
+    const rowCells=cells.replaceAll('<div class="list-col-resize-handle"></div>','');
+    this.$result[0].innerHTML=\`<div class="list-row-container"><header class="level list-row-head text-muted"><div class="level-left list-header-subject">\${cells}</div><div class="level-left checkbox-actions"><div class="level list-subject">Selected</div></div><div class="level-right">3 of 3</div></header></div><div class="list-row-container"><div class="level list-row"><div class="level-left ellipsis">\${rowCells}</div><div class="level-right">now</div></div><div class="list-row-border"></div></div>\`;
   }
   refresh_columns(){}
   apply_column_widths(){Object.entries(this.column_max_widths).forEach(([f,w])=>{this.$result[0].querySelectorAll('.list-row-col[data-fieldname="'+f+'"]').forEach(c=>{c.style.width=w+'px';c.style.flex='0 0 '+w+'px';})})}
@@ -163,7 +164,7 @@ test(
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("ArrowRight");
       m = await metrics(page);
-      assert.equal(m.headerCells[0].width, before + 20);
+      assert.equal(m.headerCells[0].width, Math.round(before) + 20);
       aligned(m);
       // Home resets the column to its natural (flex) width.
       await page.keyboard.press("Home");
@@ -201,7 +202,7 @@ test(
       const rtlBefore = (await metrics(page)).headerCells[0].width;
       await page.keyboard.press("ArrowRight");
       m = await metrics(page);
-      assert.equal(m.headerCells[0].width, rtlBefore - 10);
+      assert.equal(m.headerCells[0].width, Math.round(rtlBefore) - 10);
       aligned(m);
     } finally {
       await browser.close();
