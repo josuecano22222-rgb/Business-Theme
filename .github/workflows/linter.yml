@@ -16,46 +16,74 @@ jobs:
   linter:
     name: 'Frappe Linter'
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
+          check-latest: true
           cache: pip
-      - uses: pre-commit/action@v3.0.0
+      # ESLint 10 requires Node ^20.19 / ^22.13 / >=24. pre-commit's node hooks use
+      # `nodeenv -n system`, which searches `nodejs` before `node` on PATH and shims to it.
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          check-latest: true
 
+      - name: Ensure pre-commit node hooks use Node 24
+        run: |
+          mkdir -p /tmp/node24-for-precommit
+          ln -sf "$(command -v node)" /tmp/node24-for-precommit/node
+          ln -sf "$(command -v node)" /tmp/node24-for-precommit/nodejs
+          echo "/tmp/node24-for-precommit" >> "$GITHUB_PATH"
+
+      - name: Cache pre-commit environments
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: ${{ runner.os }}-pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pre-commit-
+
+      - name: Run pre-commit
+        run: |
+          pip install "pre-commit==4.7.0"
+          pre-commit run --all-files --show-diff-on-failure
+
+      # Pinned to frappe/semgrep-rules develop tip verified on 2026-12-22. Cloned outside
+      # $GITHUB_WORKSPACE so `semgrep ci` never scans the rules repo's own rule-test fixtures.
       - name: Download Semgrep rules
-        run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
+        run: |
+          git clone --no-tags https://github.com/frappe/semgrep-rules.git "$RUNNER_TEMP/frappe-semgrep-rules"
+          git -C "$RUNNER_TEMP/frappe-semgrep-rules" checkout --detach 81a6e3d47a328249e8ddf04c586e493dd5553002
 
       - name: Run Semgrep rules
         run: |
-          pip install semgrep
-          semgrep ci --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness
+          pip install "semgrep==1.190.0"
+          semgrep ci --no-suppress-errors --config "$RUNNER_TEMP/frappe-semgrep-rules/rules" --config r/python.lang.correctness
 
   deps-vulnerable-check:
     name: 'Vulnerable Dependency Check'
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
-
-      - uses: actions/checkout@v4
+          check-latest: true
 
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('pyproject.toml') }}
           restore-keys: |
             ${{ runner.os }}-pip-
-            ${{ runner.os }}-
 
       - name: Install and run pip-audit
         run: |
-          pip install pip-audit
-          cd ${GITHUB_WORKSPACE}
+          pip install "pip-audit==2.10.1"
           pip-audit --desc on .

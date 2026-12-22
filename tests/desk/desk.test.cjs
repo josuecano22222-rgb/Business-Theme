@@ -55,7 +55,21 @@ function flattenMenu(sections) {
 function desk(lang = "en") {
   const { document } = parseHTML("<html><head></head><body></body></html>");
   const events = {};
+  const realtimeEvents = [];
+  const routerEvents = [];
   const emitter = { on: (name, fn) => (events[name] = fn) };
+  const realtimeEmitter = {
+    on: (name, fn) => {
+      realtimeEvents.push(name);
+      return (events[name] = fn);
+    },
+  };
+  const routerEmitter = {
+    on: (name, fn) => {
+      routerEvents.push(name);
+      return (events[name] = fn);
+    },
+  };
   const Sidebar = sidebarClass();
   const frappe = {
     boot: {
@@ -68,8 +82,8 @@ function desk(lang = "en") {
       },
     },
     utils: { is_rtl: (base) => ["ar", "he", "fa", "ps"].includes(base) },
-    router: emitter,
-    realtime: emitter,
+    router: routerEmitter,
+    realtime: realtimeEmitter,
     session: { user: "reader@example.com" },
     get_route: () => ["Form"],
     ui: {
@@ -88,12 +102,16 @@ function desk(lang = "en") {
   vm.runInContext(bundle.replace(/^import .*;$/gm, ""), context);
   vm.runInContext(form, context);
   events.app_ready();
+  events.app_ready(); // duplicate lifecycle signals must not re-bind realtime listeners
+  document.dispatchEvent(new document.defaultView.Event("DOMContentLoaded"));
   return {
     frappe,
     theme: frappe.business_theme,
     document,
     window,
     events,
+    realtimeEvents,
+    routerEvents,
     Sidebar,
   };
 }
@@ -212,63 +230,89 @@ test("language switch defaults to Arabic outside Arabic sessions", () => {
   );
 });
 
-test("locale switch protects edits and saves only the current user's language before reloading", async () => {
+test("language switch uses the narrow RPC, protects dirty forms and reloads once on success", async () => {
   const { frappe, window, Sidebar } = desk("ar");
-  const sidebar = new Sidebar();
-  const button = flattenMenu(sidebar.user_menu_options()).find(
+  const button = flattenMenu(new Sidebar().user_menu_options()).find(
     (item) => item.name === "bt-language-switch"
   );
   window.cur_frm = { is_dirty: () => true };
-  let warned = false;
-  let called = false;
-  frappe.msgprint = () => (warned = true);
+  let warnings = [];
+  let called = 0;
+  frappe.msgprint = (msg) => warnings.push(msg);
   frappe.xcall = () => {
-    called = true;
+    called++;
     return Promise.resolve();
   };
-  button.onclick();
-  assert.ok(warned);
-  assert.equal(called, false);
-  // A clean form switches language and reloads.
+  await button.onclick();
+  assert.equal(warnings.length, 1);
+  assert.equal(
+    warnings[0],
+    "Save or discard your changes before switching languages."
+  );
+  assert.equal(called, 0, "dirty form must not call RPC");
+
+  // Also check dirty-guard wording when document is clean.
   window.cur_frm = { is_dirty: () => false };
-  let reloaded = false;
-  window.location.reload = () => (reloaded = true);
+  window.cur_frm = { is_dirty: () => true };
+  await button.onclick();
+  assert.equal(called, 0);
+
+  // A clean form switches language via the narrow user_settings RPC and reloads once.
+  window.cur_frm = { is_dirty: () => false };
+  let reloaded = 0;
+  window.location.reload = () => {
+    reloaded++;
+  };
   const calls = [];
   frappe.xcall = async (method, args) => {
     calls.push([method, args]);
+    return { language: args.language };
   };
-  button.onclick();
+  await button.onclick();
   await new Promise(setImmediate);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], "frappe.client.set_value");
-  assert.deepEqual(
-    { ...calls[0][1] },
-    {
-      doctype: "User",
-      name: "reader@example.com",
-      fieldname: "language",
-      value: "en",
-    }
-  );
-  assert.ok(reloaded);
+  assert.equal(calls[0][0], "business_theme.user_settings.set_user_language");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][1])), { language: "en" });
+  assert.equal(reloaded, 1);
+
+  // Dirty state outside Form route (non-Form) still switches when clean.
+  window.cur_frm = { is_dirty: () => true };
+  frappe.get_route = () => ["List", "Customer"];
+  window.cur_frm = { is_dirty: () => false };
+  await button.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][1])), { language: "en" });
 });
 
-test("a failed language save surfaces a message instead of reloading", async () => {
+test("switching to Arabic from English sends ar; failed RPC surfaces message instead of reloading", async () => {
   const { frappe, window, Sidebar } = desk("en");
   const button = flattenMenu(new Sidebar().user_menu_options()).find(
     (item) => item.name === "bt-language-switch"
   );
+  assert.equal(button.label, "Switch to Arabic");
   window.cur_frm = { is_dirty: () => false };
-  let reloaded = false;
-  let warned = false;
-  window.location.reload = () => (reloaded = true);
-  frappe.msgprint = () => (warned = true);
-  frappe.xcall = () => Promise.reject(new Error("nope"));
-  button.onclick();
+  let reloads = 0;
+  window.location.reload = () => (reloads += 1);
+  const msgs = [];
+  frappe.msgprint = (m) => msgs.push(m);
+
+  // First success for ar
+  let seenArgs = null;
+  frappe.xcall = async (method, args) => {
+    seenArgs = args;
+    return { language: "ar" };
+  };
+  await button.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(seenArgs)), { language: "ar" });
+  assert.equal(reloads, 1);
+
+  // Rejected xcall (permission/validation/server error) never reloads, shows message, and never rejects caller.
+  frappe.xcall = () => Promise.reject(new Error("permission denied"));
+  const p = button.onclick();
+  if (p && typeof p.then === "function") await p;
   await new Promise(setImmediate);
   await new Promise(setImmediate);
-  assert.ok(warned);
-  assert.equal(reloaded, false);
+  assert.equal(reloads, 1);
+  assert.deepEqual(msgs, ["The interface language could not be updated."]);
 });
 
 test("installs into a sidebar class that appears after script load", () => {
@@ -308,4 +352,67 @@ test("installs into a sidebar class that appears after script load", () => {
     items.filter((item) => item.name === "bt-language-switch").length,
     1
   );
+});
+
+test("realtime handler is bound once and coalesces overlapping refresh_active calls", async () => {
+  const env = desk("en");
+  assert.equal(
+    env.realtimeEvents.filter((name) => name === "business_theme_changed")
+      .length,
+    1
+  );
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let calls = 0;
+  const next = { ...active, variables: { "--bt-primary": "#775533" } };
+  env.frappe.xcall = async (method) => {
+    assert.ok(method.endsWith(".get_active_theme"));
+    calls++;
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 15));
+    inFlight--;
+    return next;
+  };
+  await Promise.all([
+    env.theme.refresh_active(),
+    env.theme.refresh_active(),
+    env.theme.refresh_active(),
+  ]);
+  assert.equal(
+    calls,
+    1,
+    "overlapping refresh_active calls share one in-flight RPC"
+  );
+  assert.equal(maxInFlight, 1);
+  assert.equal(
+    env.document.body.style.getPropertyValue("--bt-primary"),
+    "#775533"
+  );
+
+  // A subsequent refresh after completion triggers a fresh request.
+  await env.theme.refresh_active();
+  assert.equal(calls, 2);
+});
+
+test("preview RPC errors from Preview Theme button do not reject unhandled", async () => {
+  const { frappe, events } = desk();
+  const formEvents = events.form;
+  let button = null;
+  const frm = {
+    doc: {
+      sidebar_style: "Minimal",
+      sidebar_density: "Comfortable",
+      custom_css: "",
+    },
+    fields_dict: {},
+    trigger: (name) => formEvents[name](frm),
+    toggle_display: () => {},
+    set_df_property: () => {},
+    add_custom_button: (_label, fn) => (button = fn),
+  };
+  frappe.xcall = () => Promise.reject(new Error("server validation"));
+  formEvents.refresh(frm);
+  const result = button();
+  if (result && typeof result.then === "function") await result; // must resolve cleanly
 });

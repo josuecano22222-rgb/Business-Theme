@@ -1,7 +1,7 @@
 app_name = "business_theme"
 app_title = "Business Theme"
 app_publisher = "Josue Aguilar Cano"
-app_description = "A comprehensive business management application providing an integrated, customizable, and modern business interface for the Frappe Framework."
+app_description = "Frappe v16 Desk theme with Workspace Theme presets, scoped CSS, Arabic RTL and language switching, Insights shell styling, and accessible list column resize."
 app_email = "josuecano22222@gmail.com"
 app_license = "mit"
 
@@ -29,8 +29,6 @@ app_include_css = "business_theme.bundle.css"
 app_include_js = "business_theme.bundle.js"
 # Insights uses its own Vite HTML shell rather than the Desk template.
 after_request = ["business_theme.insights_theme.attach_insights_theme"]
-after_migrate = "business_theme.list_settings.extend_list_field_options"
-after_install = "business_theme.list_settings.extend_list_field_options"
 extend_bootinfo = "business_theme.business_theme.doctype.workspace_theme.workspace_theme.extend_bootinfo"
 
 # include js, css files in header of web template

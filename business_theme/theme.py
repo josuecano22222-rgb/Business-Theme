@@ -75,33 +75,127 @@ _PROPERTIES = {
 }
 
 
+def _check_balanced_css(value):
+	# tinycss2 silently accepts unclosed `.widget {` and drops an unclosed trailing
+	# /* comment without emitting a parseerror. Scan raw CSS once (ignoring strings
+	# and comments, where braces are literal characters) before parsing.
+	depth = 0
+	line = 1
+	open_line = 1
+	i = 0
+	n = len(value)
+	while i < n:
+		ch = value[i]
+		nxt = value[i + 1] if i + 1 < n else ""
+		if ch == "\n":
+			line += 1
+			i += 1
+			continue
+		if ch == "/" and nxt == "*":
+			end = value.find("*/", i + 2)
+			if end == -1:
+				frappe.throw(
+					_("Custom CSS has unbalanced braces or an unclosed comment (line {0}).").format(line),
+					frappe.ValidationError,
+				)
+			line += value.count("\n", i, end + 2)
+			i = end + 2
+			continue
+		if ch in ("'", '"'):
+			quote = ch
+			start_line = line
+			closed = False
+			i += 1
+			while i < n:
+				c = value[i]
+				if c == "\\":
+					if i + 1 < n and value[i + 1] == "\n":
+						line += 1
+					i += 2
+					continue
+				if c == quote:
+					closed = True
+					i += 1
+					break
+				if c == "\n":
+					line += 1
+				i += 1
+			if not closed:
+				frappe.throw(
+					_("Custom CSS has unbalanced braces or an unclosed comment (line {0}).").format(
+						start_line
+					),
+					frappe.ValidationError,
+				)
+			continue
+		if ch == "{":
+			if depth == 0:
+				open_line = line
+			depth += 1
+		elif ch == "}":
+			depth -= 1
+			if depth < 0:
+				frappe.throw(
+					_("Custom CSS has unbalanced braces or an unclosed comment (line {0}).").format(line),
+					frappe.ValidationError,
+				)
+		i += 1
+	if depth != 0:
+		frappe.throw(
+			_("Custom CSS has unbalanced braces or an unclosed comment (line {0}).").format(open_line),
+			frappe.ValidationError,
+		)
+
+
 def _clean_css(value, scoped):
 	if value is None or value == "":
 		return ""
 	if not isinstance(value, str) or len(value) > 8192:
-		frappe.throw(_("Custom CSS must be text of at most 8192 characters."))
-	rules = []
-	for rule in tinycss2.parse_stylesheet(value, skip_comments=True, skip_whitespace=True):
-		if rule.type != "qualified-rule" or any(
-			t.type not in {"ident", "literal", "whitespace"} for t in rule.prelude
-		):
-			frappe.throw(
-				_("Only component style rules are allowed in Custom CSS (line {0}).").format(rule.source_line)
-			)
-		selectors = [s.strip() for s in tinycss2.serialize(rule.prelude).split(",")]
-		if not all(s in _TARGETS for s in selectors):
-			frappe.throw(_("Unsupported component selector on line {0}.").format(rule.source_line))
-		declarations = []
-		for d in tinycss2.parse_declaration_list(rule.content, skip_comments=True, skip_whitespace=True):
-			if d.type == "declaration" and not d.important and (pattern := _PROPERTIES.get(d.lower_name)):
-				try:
+		frappe.throw(_("Custom CSS must be text of at most 8192 characters."), frappe.ValidationError)
+	_check_balanced_css(value)
+	try:
+		rules = []
+		for rule in tinycss2.parse_stylesheet(value, skip_comments=True, skip_whitespace=True):
+			# tinycss2 reports both syntax parse errors (type "error"/"parseerror") and
+			# non-qualified nodes (at-rules, stray braces) with rule.source_line.
+			if rule.type != "qualified-rule" or any(
+				t.type not in {"ident", "literal", "whitespace"} for t in rule.prelude
+			):
+				frappe.throw(
+					_("Only component style rules are allowed in Custom CSS (line {0}).").format(
+						rule.source_line
+					),
+					frappe.ValidationError,
+				)
+			selectors = [s.strip() for s in tinycss2.serialize(rule.prelude).split(",")]
+			if not all(s in _TARGETS for s in selectors):
+				frappe.throw(
+					_("Unsupported component selector on line {0}.").format(rule.source_line),
+					frappe.ValidationError,
+				)
+			declarations = []
+			for d in tinycss2.parse_declaration_list(
+				rule.content or [], skip_comments=True, skip_whitespace=True
+			):
+				if d.type == "declaration" and not d.important and (pattern := _PROPERTIES.get(d.lower_name)):
 					v = tinycss2.serialize(d.value).strip().lower()
-				except RecursionError:
-					v = ""
-				if pattern.fullmatch(v):
-					declarations.append(f"{d.lower_name}:{v};")
-					continue
-			frappe.throw(_("Unsupported CSS property or value on line {0}.").format(d.source_line))
+					if pattern.fullmatch(v):
+						declarations.append(f"{d.lower_name}:{v};")
+						continue
+				frappe.throw(
+					_("Unsupported CSS property or value on line {0}.").format(d.source_line),
+					frappe.ValidationError,
+				)
+			if declarations:
+				rules.append((selectors, "".join(declarations)))
+	except RecursionError:
+		# tinycss2 can hit Python's recursion limit on deeply nested functions/values
+		# or deeply nested selector lists; never surface a bare RecursionError.
+		line = getattr(locals().get("rule"), "source_line", 1)
+		frappe.throw(
+			_("Custom CSS is too deeply nested (line {0}).").format(line or 1),
+			frappe.ValidationError,
+		)
 		if declarations:
 			rules.append((selectors, "".join(declarations)))
 

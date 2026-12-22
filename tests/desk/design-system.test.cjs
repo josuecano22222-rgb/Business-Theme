@@ -8,7 +8,10 @@ const esbuild = require("esbuild");
 const { chromium } = require("playwright-core");
 
 const css = fs.readFileSync(
-  path.resolve(__dirname, "../../business_theme/public/css/business_theme.bundle.css"),
+  path.resolve(
+    __dirname,
+    "../../business_theme/public/css/business_theme.bundle.css"
+  ),
   "utf8"
 );
 const section = css.slice(
@@ -20,33 +23,56 @@ test("Desk design layer parses and targets both Frappe tab generations and mobil
   const result = esbuild.transformSync(css, { loader: "css" });
   assert.equal(result.warnings.length, 0);
   for (const selector of [
-    ".page-head", ".search-bar input", ".comment-input-container .ql-editor",
-    ".form-tabs", ".es-tabs__tab", ".es-tab-buttons", ".es-menu",
+    ".page-head",
+    ".search-bar input",
+    ".comment-input-container .ql-editor",
+    ".form-tabs",
+    ".es-tabs__tab",
+    ".es-tab-buttons",
+    ".es-menu",
     'frappe-mobile-nav.desk-mobile-nav [data-slot="mobile-nav"]',
-    ".frappe-control.has-error", "prefers-reduced-motion",
-  ]) assert.ok(section.includes(selector), `missing ${selector}`);
+    ".frappe-control.has-error",
+    "prefers-reduced-motion",
+  ])
+    assert.ok(section.includes(selector), `missing ${selector}`);
   // The design layer must not leak onto website pages or bypass theme boot.
   const withoutComments = section.replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...withoutComments.matchAll(/(?:^|\})\s*([^{}]+)\s*\{/gm)];
   for (const [, raw] of rules) {
     const selector = raw.trim();
     if (!selector || selector.startsWith("@")) continue;
-    assert.ok(selector.split(",\n").every((part) => {
-      part = part.trim();
-      return part.startsWith(".bt-desk") || part.startsWith("body.bt-desk") ||
-        part.startsWith(":where(body.bt-desk)") ||
-        part.startsWith(":where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)");
-    }), selector);
+    assert.ok(
+      selector.split(",\n").every((part) => {
+        part = part.trim();
+        return (
+          part.startsWith(".bt-desk") ||
+          part.startsWith("body.bt-desk") ||
+          part.startsWith(":where(body.bt-desk)") ||
+          part.startsWith(
+            ":where(html:has(body.bt-desk), body.bt-desk, body.bt-desk *)"
+          )
+        );
+      }),
+      selector
+    );
   }
 });
 
-test("theme styling respects Desk scope, focus, validation, mobile and dark tokens", { skip: !process.env.CHROMIUM_PATH }, async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
-  const page = await browser.newPage({ viewport: { width: 375, height: 700 } });
-  try {
-    // Avoid sampling the middle of the input's border-color transition.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.setContent(`<!doctype html><html><head><style>
+test(
+  "theme styling respects Desk scope, focus, validation, mobile and dark tokens",
+  { skip: !process.env.CHROMIUM_PATH },
+  async () => {
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH,
+      args: ["--no-sandbox"],
+    });
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 700 },
+    });
+    try {
+      // Avoid sampling the middle of the input's border-color transition.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setContent(`<!doctype html><html><head><style>
       :root { --fg-color: #fff; --card-bg: #fff; --bg-color: #f4f5f6; --subtle-fg: #eee;
         --border-color: #d9d9d9; --control-bg: #f2f2f2; --text-color: #222;
         --text-muted: #666; --error-border: #c00; --error-bg: #fee; }
@@ -62,22 +88,42 @@ test("theme styling respects Desk scope, focus, validation, mobile and dark toke
       <div class="es-tabs"><div class="es-tabs__list"><button class="es-tabs__tab" aria-selected="true">Activity</button><span class="es-tabs__indicator"></span></div></div>
       <frappe-mobile-nav class="desk-mobile-nav"><nav data-slot="mobile-nav"><button data-slot="mobile-nav-item" data-state="active">Home</button></nav></frappe-mobile-nav>
     </body></html>`);
-    const read = (selector, property) => page.$eval(selector, (el, prop) => getComputedStyle(el)[prop], property);
-    assert.equal(await read(".widget", "borderTopWidth"), "0px");
-    await page.evaluate(() => document.body.classList.add("bt-desk"));
-    assert.equal(await read(".widget", "borderTopWidth"), "1px");
-    assert.equal(await read(".nav-link.active", "borderBottomWidth"), "2px");
-    assert.equal(await read(".es-tabs__indicator", "backgroundColor"), "rgb(23, 107, 104)");
-    assert.equal(await read('[data-slot="mobile-nav"]', "paddingBottom"), "17px");
-    await page.focus("#error");
-    assert.equal(await read("#error", "borderTopColor"), "rgb(204, 0, 0)");
-    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; document.documentElement.dir = "rtl"; });
-    assert.equal(await read(".widget", "backgroundColor"), "rgb(32, 36, 40)");
-    assert.equal(await read(".nav-link.active", "borderBottomColor"), "rgb(23, 107, 104)");
-    // Saved component CSS is appended by Desk and must remain authoritative.
-    await page.addStyleTag({ content: "body.bt-desk .widget { border-radius: 21px; }" });
-    assert.equal(await read(".widget", "borderTopLeftRadius"), "21px");
-  } finally {
-    await browser.close();
+      const read = (selector, property) =>
+        page.$eval(
+          selector,
+          (el, prop) => getComputedStyle(el)[prop],
+          property
+        );
+      assert.equal(await read(".widget", "borderTopWidth"), "0px");
+      await page.evaluate(() => document.body.classList.add("bt-desk"));
+      assert.equal(await read(".widget", "borderTopWidth"), "1px");
+      assert.equal(await read(".nav-link.active", "borderBottomWidth"), "2px");
+      assert.equal(
+        await read(".es-tabs__indicator", "backgroundColor"),
+        "rgb(23, 107, 104)"
+      );
+      assert.equal(
+        await read('[data-slot="mobile-nav"]', "paddingBottom"),
+        "17px"
+      );
+      await page.focus("#error");
+      assert.equal(await read("#error", "borderTopColor"), "rgb(204, 0, 0)");
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+        document.documentElement.dir = "rtl";
+      });
+      assert.equal(await read(".widget", "backgroundColor"), "rgb(32, 36, 40)");
+      assert.equal(
+        await read(".nav-link.active", "borderBottomColor"),
+        "rgb(23, 107, 104)"
+      );
+      // Saved component CSS is appended by Desk and must remain authoritative.
+      await page.addStyleTag({
+        content: "body.bt-desk .widget { border-radius: 21px; }",
+      });
+      assert.equal(await read(".widget", "borderTopLeftRadius"), "21px");
+    } finally {
+      await browser.close();
+    }
   }
-});
+);

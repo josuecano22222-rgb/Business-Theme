@@ -103,64 +103,239 @@ test("the bundle JS imports the SIRAJ enhancer", () => {
 });
 
 function desk(route, pageHtml) {
-  const { document } = parseHTML(
+  const { document, window } = parseHTML(
     `<html><head></head><body>${pageHtml}</body></html>`
   );
+  let currentRoute = route;
   const events = {};
   const emitter = {
     on: (name, fn) => {
       events[name] = fn;
     },
   };
-  const frappe = { router: emitter, get_route: () => route };
-  const window = {};
+  const frappe = { router: emitter, get_route: () => currentRoute };
   const context = vm.createContext({
     document,
     window,
     frappe,
     $: () => emitter,
-    setInterval,
-    clearInterval,
+    setTimeout,
+    clearTimeout,
     __: (s) => s,
   });
   vm.runInContext(enhancer, context);
-  return { document, events, frappe };
+  return {
+    document,
+    events,
+    frappe,
+    setRoute: (next) => {
+      currentRoute = next;
+    },
+  };
 }
 
-const TABS =
-  '<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><div class="sx-tabs"><button>Geographic map</button><button>Relationship map</button><button>Structures</button></div></div></div>';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("enhancer injects one icon per tab on the siraj-explorer page, idempotently", async () => {
-  const { document } = desk(["siraj-explorer"], TABS);
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const buttons = [...document.querySelectorAll(".sx-tabs button")];
+function tabHtml(labels, extraAttrs = "") {
+  const buttons = labels
+    .map((label) => `<button type="button" ${extraAttrs}>${label}</button>`)
+    .join("");
+  return `<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><div class="sx-tabs">${buttons}</div></div></div>`;
+}
+
+// Signatures unique to each of the 3 SVG icons in siraj_elevate.bundle.js.
+const GEO_SIG = 'r="9"'; // globe outline circle
+const REL_SIG = 'cx="18" cy="18"'; // relationship third node
+const STR_SIG = "m12 3 8.5 4.5L12 12 3.5 7.5 12 3z"; // layers top diamond
+
+test("enhancer injects one icon per label on the siraj-explorer page, preserves labels and stays idempotent", async () => {
+  const { document, events } = desk(
+    ["siraj-explorer"],
+    tabHtml(["Geographic map", "Relationship map", "Structures"])
+  );
+  await sleep(250);
+  const buttons = [...document.querySelectorAll(`${SCOPE} .sx-tabs button`)];
   assert.equal(buttons.length, 3);
-  for (const button of buttons) {
-    assert.equal(button.dataset.btElevateIcon, "1");
-    assert.equal(button.querySelectorAll("svg").length, 1);
-    assert.equal(button.firstElementChild.tagName.toLowerCase(), "svg");
+  const expectedLabels = ["Geographic map", "Relationship map", "Structures"];
+  const expectedSigs = [GEO_SIG, REL_SIG, STR_SIG];
+  for (let i = 0; i < 3; i++) {
+    assert.equal(buttons[i].getAttribute("data-bt-elevate-icon"), "1");
+    assert.equal(buttons[i].querySelectorAll("svg").length, 1);
+    assert.ok(
+      buttons[i].querySelector("svg").outerHTML.includes(expectedSigs[i]),
+      `button ${i} should carry its label's icon`
+    );
+    assert.equal(buttons[i].firstElementChild.tagName.toLowerCase(), "svg");
+    assert.equal(
+      buttons[i].textContent,
+      expectedLabels[i],
+      "label text must be untouched"
+    );
   }
-  // Idempotent: a second schedule pass must not duplicate icons.
-  const frappeReload = document.querySelector(".sx-tabs");
-  assert.equal(frappeReload.querySelectorAll("svg").length, 3);
+
+  // Burst of router and page-change events must not duplicate icons.
+  for (let i = 0; i < 15; i++) {
+    events.change();
+    events["page-change"]();
+  }
+  await sleep(250);
+  for (const b of document.querySelectorAll(`${SCOPE} .sx-tabs button`)) {
+    assert.equal(b.querySelectorAll("svg").length, 1);
+  }
+  assert.equal(document.querySelectorAll("svg").length, 3);
 });
 
-test("enhancer is a no-op outside the siraj-explorer page", async () => {
+test("icons follow labels, not positions: reversed and shuffled tab orders", async () => {
   const { document } = desk(
+    ["siraj-explorer"],
+    tabHtml(["Structures", "Relationship map", "Geographic map"])
+  );
+  await sleep(200);
+  let buttons = [...document.querySelectorAll(`${SCOPE} .sx-tabs button`)];
+  assert.ok(buttons[0].querySelector("svg").outerHTML.includes(STR_SIG));
+  assert.ok(buttons[1].querySelector("svg").outerHTML.includes(REL_SIG));
+  assert.ok(buttons[2].querySelector("svg").outerHTML.includes(GEO_SIG));
+
+  const shuffled = desk(
+    ["siraj-explorer"],
+    tabHtml([
+      "Geographic overview",
+      "Relationship network",
+      "Organizational structure",
+    ])
+  );
+  await sleep(200);
+  buttons = [...shuffled.document.querySelectorAll(`${SCOPE} .sx-tabs button`)];
+  assert.ok(buttons[0].querySelector("svg").outerHTML.includes(GEO_SIG));
+  assert.ok(buttons[1].querySelector("svg").outerHTML.includes(REL_SIG));
+  assert.ok(buttons[2].querySelector("svg").outerHTML.includes(STR_SIG));
+});
+
+test("Arabic labels get matching icons with exact Arabic text intact", async () => {
+  const labels = ["الجغرافيا", "خريطة العلاقات", "الهياكل"];
+  const { document } = desk(["siraj-explorer"], tabHtml(labels));
+  await sleep(200);
+  const buttons = [...document.querySelectorAll(`${SCOPE} .sx-tabs button`)];
+  assert.ok(buttons[0].querySelector("svg").outerHTML.includes(GEO_SIG));
+  assert.ok(buttons[1].querySelector("svg").outerHTML.includes(REL_SIG));
+  assert.ok(buttons[2].querySelector("svg").outerHTML.includes(STR_SIG));
+  for (let i = 0; i < 3; i++) {
+    assert.equal(buttons[i].textContent, labels[i]);
+    assert.equal(buttons[i].querySelectorAll("svg").length, 1);
+  }
+
+  // Singular 'هيكل' variant also matches structure icon.
+  const singular = desk(["siraj-explorer"], tabHtml(["الهيكل"]));
+  await sleep(200);
+  assert.ok(
+    singular.document
+      .querySelector(`${SCOPE} .sx-tabs button svg`)
+      .outerHTML.includes(STR_SIG)
+  );
+});
+
+test("unknown labels and mixed known/unknown tabs only decorate the known labels", async () => {
+  const { document } = desk(["siraj-explorer"], tabHtml(["Overview"]));
+  await sleep(250);
+  assert.equal(document.querySelectorAll("svg").length, 0);
+  assert.equal(document.querySelectorAll("[data-bt-elevate-icon]").length, 0);
+
+  const mixed = desk(
+    ["siraj-explorer"],
+    tabHtml(["Geographic map", "Overview", "Reports"])
+  );
+  await sleep(250);
+  const buttons = [
+    ...mixed.document.querySelectorAll(`${SCOPE} .sx-tabs button`),
+  ];
+  assert.equal(buttons[0].querySelectorAll("svg").length, 1);
+  assert.equal(buttons[1].querySelectorAll("svg").length, 0);
+  assert.equal(buttons[1].getAttribute("data-bt-elevate-icon"), null);
+  assert.equal(buttons[2].querySelectorAll("svg").length, 0);
+});
+
+test("enhancer is a no-op on other routes OR outside data-page-route=siraj-explorer containers", async () => {
+  // 1. Other route + other page-container.
+  const a = desk(
     ["Workspaces"],
     '<div class="page-container" data-page-route="Workspaces"><div class="sx-tabs"><button>Geographic map</button></div></div>'
   );
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  assert.equal(document.querySelectorAll(".sx-tabs button svg").length, 0);
-  assert.equal(document.querySelectorAll("[data-bt-elevate-icon]").length, 0);
+  // 2. Correct route name, but markup is outside .page-container[data-page-route="siraj-explorer"].
+  const b = desk(
+    ["siraj-explorer"],
+    '<div class="page-container" data-page-route="Other"><div class="sx-tabs"><button>Geographic map</button></div></div>' +
+      '<div class="modal"><div class="sx-tabs"><button>Relationship map</button></div></div>'
+  );
+  // 3. Correct route, missing .sx-tabs at load, SIRAJ injects tabs asynchronously later.
+  const c = desk(
+    ["siraj-explorer"],
+    '<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><p>No tabs yet</p></div></div>'
+  );
+  // 4. Correct route, tabs exist immediately + a decoy container outside scope on the SAME page.
+  const d = desk(
+    ["siraj-explorer"],
+    tabHtml(["Geographic map"]) +
+      '<div id="outside"><div class="sx-tabs"><button>Geographic map</button></div></div>'
+  );
+
+  for (const env of [a, b]) {
+    await sleep(220);
+    assert.equal(env.document.querySelectorAll("svg").length, 0);
+  }
+
+  await sleep(30);
+  c.document.querySelector('[data-page-route="siraj-explorer"]').innerHTML =
+    '<div class="sx-tabs"><button>Structures</button></div>';
+  c.events.change();
+  await sleep(220);
+  assert.equal(
+    c.document.querySelectorAll(`${SCOPE} .sx-tabs button svg`).length,
+    1,
+    "coalesced retry picks up SIRAJ tabs mounted slightly after initial run"
+  );
+
+  await sleep(220);
+  assert.equal(d.document.querySelectorAll(`${SCOPE} svg`).length, 1);
+  assert.equal(d.document.querySelectorAll("#outside svg").length, 0);
 });
 
-test("enhancer leaves page markup untouched when tabs are missing", async () => {
+test("route changes gate decoration and pending retries do nothing after navigating away", async () => {
+  const env = desk(
+    ["Workspaces"],
+    tabHtml(["Geographic map", "Relationship map", "Structures"])
+  );
+  await sleep(200);
+  assert.equal(env.document.querySelectorAll("svg").length, 0);
+
+  // Navigate to siraj-explorer -> router "change" event triggers decoration.
+  env.setRoute(["siraj-explorer"]);
+  env.events.change();
+  await sleep(200);
+  assert.equal(env.document.querySelectorAll("svg").length, 3);
+
+  // Fresh buttons injected while navigating away immediately after an event burst.
+  const fresh = desk(
+    ["siraj-explorer"],
+    '<div class="page-container" data-page-route="siraj-explorer"></div>'
+  );
+  fresh.events.change(); // immediate pass finds nothing; schedules +150ms retry
+  fresh.setRoute(["Workspaces"]); // navigate away BEFORE retry fires
+  fresh.document
+    .querySelector('[data-page-route="siraj-explorer"]')
+    .insertAdjacentHTML(
+      "afterbegin",
+      '<div class="sx-tabs"><button>Geographic map</button></div>'
+    );
+  await sleep(220);
+  assert.equal(fresh.document.querySelectorAll("svg").length, 0);
+});
+
+test("enhancer is a no-op when siraj-explorer markup has no tabs at all", async () => {
   const { document } = desk(
     ["siraj-explorer"],
     '<div class="page-container" data-page-route="siraj-explorer"><div class="siraj-explorer"><p>No tabs here</p></div></div>'
   );
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await sleep(250);
   assert.equal(document.querySelectorAll("svg").length, 0);
   assert.match(document.body.textContent, /No tabs here/);
 });

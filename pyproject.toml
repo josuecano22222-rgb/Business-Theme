@@ -3,16 +3,16 @@ name = "business_theme"
 authors = [
     { name = "Josue Aguilar Cano", email = "josuecano22222@gmail.com"}
 ]
-description = "A comprehensive business management application providing an integrated, customizable, and modern business interface for the Frappe Framework."
+description = "Frappe v16 Desk theme with Workspace Theme presets, scoped CSS, Arabic RTL and language switching, Insights shell styling, and accessible list column resize."
 requires-python = ">=3.14,<3.15"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    "tinycss2>=1.4,<2", # CSS parser; framework-agnostic, compatible with Frappe v16's stack.
+    "tinycss2>=1.5.1,<2", # CSS parser; framework-agnostic, compatible with Frappe v16's stack.
 ]
 
 [build-system]
-requires = ["flit_core >=3.4,<4"]
+requires = ["flit_core >=4.2,<5"]
 build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]

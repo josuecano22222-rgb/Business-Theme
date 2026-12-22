@@ -4,11 +4,15 @@ name: CI
 on:
   push:
     branches:
+      - main
       - develop
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: develop-business_theme-${{ github.event.number }}
+  group: ci-business_theme-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,14 +24,15 @@ jobs:
 
     services:
       redis-cache:
-        image: redis:alpine
+        image: redis:8.12-alpine
         ports:
           - 13000:6379
       redis-queue:
-        image: redis:alpine
+        image: redis:8.12-alpine
         ports:
           - 11000:6379
       mariadb:
+        # MariaDB 11.8 is the LTS series Frappe v16 itself tests in _base-server-tests.yml.
         image: mariadb:11.8
         env:
           MARIADB_ROOT_PASSWORD: root
@@ -37,51 +42,62 @@ jobs:
 
     steps:
       - name: Clone
-        uses: actions/checkout@v4
-
-      - name: Find tests
-        run: |
-          echo "Finding tests"
-          grep -rn "def test" > /dev/null
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
+          check-latest: true
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           check-latest: true
 
-      - name: Test Insights shell integration
-        run: python -m unittest discover -s tests/unit -v
+      - name: Cache pip
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Run offline Python unit tests
+        run: |
+          pip install "tinycss2>=1.5.1,<2"
+          python -m unittest discover -s tests/unit -v
+
+      - name: Cache npm (tests/desk)
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-desk-${{ hashFiles('tests/desk/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-desk-
 
       - name: Test Desk interactions
         working-directory: tests/desk
-        run: npm ci && npm test
-
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-            ${{ runner.os }}-
-
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: 'echo "dir=$(yarn cache dir)" >> $GITHUB_OUTPUT'
-
-      - uses: actions/cache@v4
-        id: yarn-cache
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
+        run: |
+          npm ci
+          BROWSER=""
+          for candidate in "${CHROME_BIN:-}" google-chrome google-chrome-stable chromium chromium-browser; do
+            if [ -z "$candidate" ]; then
+              continue
+            fi
+            if [ -x "$candidate" ] || command -v "$candidate" >/dev/null 2>&1; then
+              BROWSER="$(command -v "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+              break
+            fi
+          done
+          if [ -z "$BROWSER" ]; then
+            echo "::error::No Chrome/Chromium binary found on runner for Playwright tests"
+            exit 1
+          fi
+          echo "CHROMIUM_PATH=$BROWSER" >> "$GITHUB_ENV"
+          export CHROMIUM_PATH="$BROWSER"
+          npm test
 
       - name: Install MariaDB Client
         run: |
@@ -91,8 +107,14 @@ jobs:
 
       - name: Setup
         run: |
-          pip install frappe-bench
-          bench init --frappe-branch v16.62.2 --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
+          # Keep bench CLI (frappe-bench 5.32.0 requires click~=8.2.0) in its own venv so its
+          # dependencies do not conflict with Frappe's env (Click~=8.4.1). --python selects the
+          # Python 3.14 interpreter for ~/frappe-bench/env; $GITHUB_PATH exposes bench to later steps.
+          PYTHON_BIN="$(which python)"
+          python -m venv /tmp/bench-cli
+          /tmp/bench-cli/bin/pip install "frappe-bench==5.32.0"
+          echo "/tmp/bench-cli/bin" >> "$GITHUB_PATH"
+          /tmp/bench-cli/bin/bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --python "$PYTHON_BIN" ~/frappe-bench
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
@@ -103,6 +125,116 @@ jobs:
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app business_theme
+          bench build
+        env:
+          CI: 'Yes'
+
+      - name: Run Tests
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site set-config allow_tests true
+          bench --site test_site run-tests --app business_theme
+        env:
+          TYPE: server
+
+  tests-postgres:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    name: Server (PostgreSQL)
+
+    services:
+      # Matches the PostgreSQL image Frappe v16.67.1 tests in .github/workflows/_base-server-tests.yml.
+      postgres:
+        image: postgres:18.0
+        env:
+          POSTGRES_PASSWORD: travis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+      redis-cache:
+        image: redis:8.12-alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:8.12-alpine
+        ports:
+          - 11000:6379
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          check-latest: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          check-latest: true
+
+      - name: Cache pip
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Run offline Python unit tests
+        run: |
+          pip install "tinycss2>=1.5.1,<2"
+          python -m unittest discover -s tests/unit -v
+
+      # Frappe restores Postgres bootstrap SQL by piping it to `psql` and passes database URLs with
+      # credentials over TCP. Install PostgreSQL 18 client tools from PGDG like Frappe's own CI setup,
+      # plus libmariadb-dev because Frappe's dependencies build mysqlclient even on Postgres sites.
+      - name: Install PostgreSQL 18 client and build dependencies
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL --retry 3 --retry-all-errors -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18 libpq-dev mariadb-client libmariadb-dev pkg-config
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          psql --version
+
+      - name: Setup
+        run: |
+          PYTHON_BIN="$(which python)"
+          python -m venv /tmp/bench-cli
+          /tmp/bench-cli/bin/pip install "frappe-bench==5.32.0"
+          echo "/tmp/bench-cli/bin" >> "$GITHUB_PATH"
+          /tmp/bench-cli/bin/bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --python "$PYTHON_BIN" ~/frappe-bench
+
+      # Non-empty root password also matters: get_root_connection() prompts getpass when password is
+      # empty even if auth would succeed. root_login/root_password in common_site_config keep migrate non-interactive.
+      - name: Install
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench get-app business_theme $GITHUB_WORKSPACE
+          bench setup requirements --dev
+          bench set-config -g root_login postgres
+          bench set-config -g root_password travis
+          bench new-site test_site \
+            --db-type postgres \
+            --db-host 127.0.0.1 \
+            --db-port 5432 \
+            --db-root-username postgres \
+            --db-root-password travis \
+            --db-name test_business_theme \
+            --db-password test_business_theme \
+            --admin-password admin
+          bench --site test_site install-app business_theme
+          bench --site test_site migrate
           bench build
         env:
           CI: 'Yes'
