@@ -99,9 +99,11 @@ jobs:
           export CHROMIUM_PATH="$BROWSER"
           npm test
 
-      - name: Install MariaDB Client
+      - name: Install MariaDB Client and build dependencies
         run: |
-          sudo apt-get install -y mariadb-client
+          sudo apt-get update -qq
+          # libmariadb-dev + pkg-config are required to build mysqlclient (no cp314 wheels) and for bench's check_pkg_config().
+          sudo apt-get install -y mariadb-client libmariadb-dev pkg-config
           # MariaDB 11.8 server has TLS configured differently; disable client-side TLS requirement
           printf "[client]\nskip-ssl\n" > ~/.my.cnf
 
@@ -109,33 +111,50 @@ jobs:
         run: |
           # Keep bench CLI (frappe-bench 5.32.0 requires click~=8.2.0) in its own venv so its
           # dependencies do not conflict with Frappe's env (Click~=8.4.1). --python selects the
-          # Python 3.14 interpreter for ~/frappe-bench/env; $GITHUB_PATH exposes bench to later steps.
+          # Python 3.14 interpreter for ~/frappe-bench/env. $GITHUB_PATH exposes bench/uv to later
+          # steps; export PATH for THIS step too because bench 5.32.0 runs `uv` by name during init.
           PYTHON_BIN="$(which python)"
           python -m venv /tmp/bench-cli
           /tmp/bench-cli/bin/pip install "frappe-bench==5.32.0"
           echo "/tmp/bench-cli/bin" >> "$GITHUB_PATH"
-          /tmp/bench-cli/bin/bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --python "$PYTHON_BIN" ~/frappe-bench
+          export PATH="/tmp/bench-cli/bin:$PATH"
+          bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --no-backups --python "$PYTHON_BIN" ~/frappe-bench
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
       - name: Install
         working-directory: /home/runner/frappe-bench
         run: |
-          bench get-app business_theme $GITHUB_WORKSPACE
-          bench setup requirements --dev
-          bench new-site --db-root-password root --admin-password admin test_site
-          bench --site test_site install-app business_theme
-          bench build
+          set -euo pipefail
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-install.log ]; then tail -n 40 /tmp/ci-install.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
+          {
+            bench get-app --skip-assets business_theme "$GITHUB_WORKSPACE"
+            bench setup requirements --dev
+            bench setup requirements --node
+            # Connect over TCP 127.0.0.1 to the MariaDB 11.8 service container (no local socket on runner).
+            bench new-site test_site \
+              --db-type mariadb \
+              --db-host 127.0.0.1 \
+              --db-port 3306 \
+              --db-root-username root \
+              --db-root-password root \
+              --admin-password admin
+            bench --site test_site install-app business_theme
+            bench build
+          } 2>&1 | tee /tmp/ci-install.log
         env:
           CI: 'Yes'
 
       - name: Run Tests
         working-directory: /home/runner/frappe-bench
         run: |
-          bench --site test_site set-config allow_tests true
-          bench --site test_site run-tests --app business_theme
+          set -euo pipefail
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-tests.log ]; then tail -n 50 /tmp/ci-tests.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
+          bench --site test_site set-config allow_tests true 2>&1 | tee /tmp/ci-tests.log
+          bench --site test_site run-tests --app business_theme --verbose 2>&1 | tee -a /tmp/ci-tests.log
         env:
           TYPE: server
+          CI: 'Yes'
 
   tests-postgres:
     runs-on: ubuntu-latest
@@ -213,36 +232,47 @@ jobs:
           python -m venv /tmp/bench-cli
           /tmp/bench-cli/bin/pip install "frappe-bench==5.32.0"
           echo "/tmp/bench-cli/bin" >> "$GITHUB_PATH"
-          /tmp/bench-cli/bin/bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --python "$PYTHON_BIN" ~/frappe-bench
+          # Export into current shell too: bench 5.32.0's use_uv() defaults to True and runs `uv` by name,
+          # while $GITHUB_PATH only updates PATH starting from the NEXT step.
+          export PATH="/tmp/bench-cli/bin:$PATH"
+          bench init --frappe-branch v16.67.1 --skip-redis-config-generation --skip-assets --no-backups --python "$PYTHON_BIN" ~/frappe-bench
 
       # Non-empty root password also matters: get_root_connection() prompts getpass when password is
       # empty even if auth would succeed. root_login/root_password in common_site_config keep migrate non-interactive.
       - name: Install
         working-directory: /home/runner/frappe-bench
         run: |
-          bench get-app business_theme $GITHUB_WORKSPACE
-          bench setup requirements --dev
-          bench set-config -g root_login postgres
-          bench set-config -g root_password travis
-          bench new-site test_site \
-            --db-type postgres \
-            --db-host 127.0.0.1 \
-            --db-port 5432 \
-            --db-root-username postgres \
-            --db-root-password travis \
-            --db-name test_business_theme \
-            --db-password test_business_theme \
-            --admin-password admin
-          bench --site test_site install-app business_theme
-          bench --site test_site migrate
-          bench build
+          set -euo pipefail
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-install.log ]; then tail -n 40 /tmp/ci-install.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
+          {
+            bench get-app --skip-assets business_theme "$GITHUB_WORKSPACE"
+            bench setup requirements --dev
+            bench setup requirements --node
+            bench set-config -g root_login postgres
+            bench set-config -g root_password travis
+            bench new-site test_site \
+              --db-type postgres \
+              --db-host 127.0.0.1 \
+              --db-port 5432 \
+              --db-root-username postgres \
+              --db-root-password travis \
+              --db-name test_business_theme \
+              --db-password test_business_theme \
+              --admin-password admin
+            bench --site test_site install-app business_theme
+            bench --site test_site migrate
+            bench build
+          } 2>&1 | tee /tmp/ci-install.log
         env:
           CI: 'Yes'
 
       - name: Run Tests
         working-directory: /home/runner/frappe-bench
         run: |
-          bench --site test_site set-config allow_tests true
-          bench --site test_site run-tests --app business_theme
+          set -euo pipefail
+          trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-tests.log ]; then tail -n 50 /tmp/ci-tests.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
+          bench --site test_site set-config allow_tests true 2>&1 | tee /tmp/ci-tests.log
+          bench --site test_site run-tests --app business_theme --verbose 2>&1 | tee -a /tmp/ci-tests.log
         env:
           TYPE: server
+          CI: 'Yes'
