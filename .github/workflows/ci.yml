@@ -151,7 +151,9 @@ jobs:
           set -euo pipefail
           trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-tests.log ]; then tail -n 50 /tmp/ci-tests.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
           bench --site test_site set-config allow_tests true 2>&1 | tee /tmp/ci-tests.log
-          bench --site test_site run-tests --app business_theme --verbose 2>&1 | tee -a /tmp/ci-tests.log
+          bench --site test_site run-tests --app business_theme 2>&1 | tee -a /tmp/ci-tests.log
+          grep -q "Ran 11 tests" /tmp/ci-tests.log
+          ! grep -q "Testing is disabled" /tmp/ci-tests.log
         env:
           TYPE: server
           CI: 'Yes'
@@ -272,7 +274,9 @@ jobs:
           set -euo pipefail
           trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f /tmp/ci-tests.log ]; then tail -n 50 /tmp/ci-tests.log | while IFS= read -r l; do echo "::error file=README.md,line=1::$l"; done; fi; exit "$rc"' EXIT
           bench --site test_site set-config allow_tests true 2>&1 | tee /tmp/ci-tests.log
-          bench --site test_site run-tests --app business_theme --verbose 2>&1 | tee -a /tmp/ci-tests.log
+          bench --site test_site run-tests --app business_theme 2>&1 | tee -a /tmp/ci-tests.log
+          grep -q "Ran 11 tests" /tmp/ci-tests.log
+          ! grep -q "Testing is disabled" /tmp/ci-tests.log
         env:
           TYPE: server
           CI: 'Yes'
