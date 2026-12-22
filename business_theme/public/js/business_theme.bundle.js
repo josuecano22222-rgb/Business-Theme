@@ -10,7 +10,7 @@ import "./siraj_elevate.bundle.js";
 	let active = boot.active;
 	let previewBar = null;
 	let previewRequest = 0;
-	let activeRequest = 0;
+	let activeInFlight = null;
 
 	function base_lang() {
 		return (frappe.boot.lang || "en").replace(/_/g, "-").split("-")[0].toLowerCase();
@@ -73,12 +73,24 @@ import "./siraj_elevate.bundle.js";
 		document.body.append(previewBar);
 	}
 
-	async function refresh_active() {
-		const request = ++activeRequest;
-		const theme = await frappe.xcall(`${api}.get_active_theme`);
-		if (request !== activeRequest) return;
-		active = theme;
-		if (!previewBar) apply(active);
+	function refresh_active() {
+		if (activeInFlight) return activeInFlight;
+		activeInFlight = Promise.resolve()
+			.then(() => frappe.xcall(`${api}.get_active_theme`))
+			.then(
+				(theme) => {
+					if (!theme) return;
+					active = theme;
+					if (!previewBar) apply(active);
+				},
+				() => {
+					// Keep the last known active theme on transient RPC failures.
+				}
+			)
+			.finally(() => {
+				activeInFlight = null;
+			});
+		return activeInFlight;
 	}
 
 	// Frappe v16 renders the user menu as a `frappe.ui.Dropdown` fed by
@@ -103,12 +115,9 @@ import "./siraj_elevate.bundle.js";
 			frappe.msgprint(__("Save or discard your changes before switching languages."));
 			return;
 		}
-		frappe
-			.xcall("frappe.client.set_value", {
-				doctype: "User",
-				name: frappe.session.user,
-				fieldname: "language",
-				value: toEnglish ? "en" : "ar",
+		return frappe
+			.xcall("business_theme.user_settings.set_user_language", {
+				language: toEnglish ? "en" : "ar",
 			})
 			.then(() => {
 				// Frappe loads dictionaries, formats and its own RTL bundle at boot.
@@ -151,18 +160,33 @@ import "./siraj_elevate.bundle.js";
 		};
 	}
 
+	function on_theme_changed() {
+		return refresh_active();
+	}
+
+	function bind_realtime() {
+		if (frappe.__business_theme_realtime) return;
+		if (frappe.realtime && typeof frappe.realtime.on === "function") {
+			frappe.realtime.on("business_theme_changed", on_theme_changed);
+			frappe.__business_theme_realtime = true;
+		}
+	}
+
 	frappe.business_theme = { sync_locale, preview, end_preview, refresh_active };
 	sync_locale();
 	apply(active);
 	install_user_menu();
+	bind_realtime();
 	frappe.router?.on?.("change", () => {
 		sync_locale();
 		install_user_menu();
 	});
 	document.addEventListener("DOMContentLoaded", install_user_menu, { once: true });
-	$(document).on("app_ready", () => {
-		sync_locale();
-		install_user_menu();
-		frappe.realtime.on("business_theme_changed", refresh_active);
-	});
+	if (typeof $ === "function") {
+		$(document).on("app_ready", () => {
+			sync_locale();
+			install_user_menu();
+			bind_realtime();
+		});
+	}
 })();

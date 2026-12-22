@@ -145,42 +145,6 @@ body.bt-desk:lang(ar) {
 	.bt-preview-bar { display: none; }
 }
 
-/* The header and all rows share one scrollport, including on narrow screens. */
-body .result.bt-scrollable-list {
-	overflow-x: auto;
-	overscroll-behavior-inline: contain;
-}
-body .result.bt-scrollable-list:focus-visible {
-	outline: 2px solid var(--primary);
-	outline-offset: 2px;
-}
-body .bt-scrollable-list > .list-row-head,
-body .bt-scrollable-list > .list-row-container {
-	min-width: var(--bt-list-min-width, auto);
-}
-@media (max-width: 767px) {
-	body .bt-scrollable-list .list-row-col.hidden-xs,
-	body .bt-scrollable-list .list-row-activity.hidden-xs,
-	body .bt-scrollable-list .list-liked-by-me.hidden-xs {
-		display: flex !important;
-	}
-	body .bt-scrollable-list .list-row-col.hide {
-		display: none !important;
-	}
-}
-@media (max-width: 767px) {
-	body .bt-scrollable-list .list-row .visible-xs {
-		display: none !important;
-	}
-}
-
-/* Native v16 column handles get keyboard focus support from the list adapter. */
-body .bt-scrollable-list .list-col-resize-handle:focus-visible {
-	outline: 2px solid var(--primary);
-	outline-offset: -1px;
-	border-radius: 2px;
-}
-
 /* Frappe's root scrollbar lives on html, outside the Desk body. Reuse its
    native scrollbar sizing and any component-specific hidden-scrollbar rules. */
 html:has(body.bt-desk) {
@@ -227,6 +191,14 @@ body.bt-desk {
 		--scrollbar-thumb-color: CanvasText;
 		--scrollbar-track-color: Canvas;
 	}
+}
+
+/* Native v16 column handles (rendered by Frappe only when can_resize allows)
+   get keyboard focus support from the list adapter. */
+body.bt-desk .list-col-resize-handle:focus-visible {
+	outline: 2px solid var(--bt-primary, var(--primary));
+	outline-offset: -1px;
+	border-radius: 2px;
 }
 
 /* Blink/WebKit: a rounded, inset thumb over a transparent track. Chrome

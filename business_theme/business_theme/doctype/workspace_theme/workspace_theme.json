@@ -36,7 +36,6 @@
       "label": "Default Desk Theme",
       "description": "Use this theme for everyone in Desk. This replaces the previous default.",
       "default": "0",
-      "search_index": 1,
       "in_list_view": 1
     },
     {

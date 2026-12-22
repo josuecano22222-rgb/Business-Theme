@@ -7,6 +7,10 @@
 **Migration type:** Existing application migration, not a greenfield rewrite
 **Author:** Migration engineering (automated discovery)
 
+> **Historical snapshot — pre-migration v15 inventory (`edf6182`, dated 2026-12-03).**
+> This document inventories Business Theme **before** its v16 migration (baseline `1.0.0` on v15.126.1). That is why its tables, tree and diagrams list `business_theme/list_settings.py`, `test_list_settings.py`, `after_install`/`after_migrate` hooks, `total_fields` widening, `setup_columns`/`toggle_tags`/`refresh_columns` patches, `.bt-scrollable-list`, `#toolbar-user` language switch and `frappe.cache().delete_key([CACHE_KEY, "bootinfo"])` — those items describe the **v15 baseline that was being migrated**, not the current code.
+> Current post-`2.0.1` unreleased state (hardened 2026-12-21) is summarised in **§12** below and in [README — Current unreleased hardening](README.md#current-unreleased-hardening-2026-12-21-after-201). All version pins in §§3–5 (`>=15.126.1,<16.0.0`, Python `>=3.10`, ruff `py310`, Node 18 / MariaDB 10.6 in CI, esbuild `^0.14.29`) are historical v15-baseline values; current pins are `frappe = ">=16.62.2,<17.0.0"`, `requires-python = ">=3.14,<3.15"`, ruff `py314`, CI Python `3.14` / Node `24` / MariaDB `11.8` / Frappe `v16.62.2`.
+
 ---
 
 ## 1. Executive summary
@@ -15,8 +19,11 @@
 
 - One custom DocType (`Workspace Theme`) that compiles a small, validated CSS/variable
   payload served to Desk at boot time.
-- A `Property Setter` extension hook that widens the (now removed in v16) `total_fields`
-  select of the native `List View Settings` DocType from 10 to 40 options.
+- A `Property Setter` extension hook that widened the (now removed in v16) `total_fields`
+  select of the native `List View Settings` DocType — whose stock v15.126.1 options were the
+  seven newline-separated values `4` through `10` (`4`–`10`, field `options` string
+  `"\n4\n5\n6\n7\n8\n9\n10"`, checked in `frappe` `v15.126.1` `list_view_settings.json` via
+  GitHub API) — to include integer options **4 through 40** (`MAX_FIELDS = 40`, `range(4, 41)`).
 - A JavaScript/CSS bundle that brands Desk, adds a quick Arabic⇄English language switch
   to the user menu, and enhances List View columns (horizontal scroll + custom resize
   handles with per-user `localStorage` persistence).
@@ -34,12 +41,15 @@ Discovery result: **the app can be made compatible with v16.62.2 with contained 
 no feature needs to be removed.** Two app conveniences are superseded by native v16
 functionality and are refactored onto supported APIs (see `V16_COMPATIBILITY_REPORT.md`):
 
-1. `List View Settings.total_fields` **no longer exists** in v16 (native column cap is
-   now 50, JS-side) — the Property Setter extension becomes a guarded no-op.
+1. `List View Settings.total_fields` **no longer exists** in v16 (native JS column cap is
+   `max_number_of_fields = 50`) — in the `v2.0.0`/`v2.0.1` tags the Property Setter hook was a
+   guarded no-op on v16, and post-tag-`v2.0.1` the hook module itself was deleted.
 2. List column resizing is **built into v16** (`.list-col-resize-handle`,
-   `column_max_widths`, persistence into `List View Settings.fields[].width`) — the
-   parallel custom resize handle implementation is refactored into a keyboard-accessibility
-   enhancement of the native handles.
+   `column_max_widths`, native `save_column_width` persistence) — the parallel custom
+   resize handle implementation was refactored onto native handles. *(Update note 2026-12-21:
+   in that `v2.0.0` plan `list_settings.py` became a guarded no-op on v16; in the current
+   post-tag-`v2.0.1` tree `list_settings.py` is **deleted** and LJS v4 wraps **only**
+   `render_header` with keyboard support on native handles.)*
 
 ---
 
@@ -197,8 +207,7 @@ None.
 
 ### 4.9 Custom fields / property setters / fixtures
 
-- Creates/updates one **Property Setter**: `List View Settings.total_fields options`
-  (extends the select to include 11–40; idempotent; skips when field is missing).
+- *(v15 baseline `edf6182`, verbatim inventory — verified from `list_settings.py` at `edf6182` via GitHub API)* Created/updated one **Property Setter** (`doctype`/`doc_type = 'List View Settings'`, `field_name = 'total_fields'`, `property = 'options'`, `property_type = 'Small Text'`) widening the `total_fields` select options from stock `\n4\n5...\n10` to include **4–40** (`range(4, 41)`, preserving existing options; idempotent via early `return` when `value == field.options`, calling `frappe.clear_cache(doctype='List View Settings')` on write; skipped when field is missing). Never touched `in_list_view` or `tabList View Settings` data rows. *(Current post-`v2.0.1` tree creates **zero** Property Setters — `list_settings.py` is deleted.)*
 - `Workspace Theme.default_slot` is a hidden unique Data field (drafts hold NULL, the
   default holds `"active"`); uniqueness is enforced by a DB unique key, not a fixture.
 
@@ -270,8 +279,7 @@ no `bench` installed, no `~/frappe-bench`. See §8.
 5. **Desk theming scope only** — never website/login/print/portal.
 6. **Arabic (RTL) first-class support** — locale detection, `lang`/`dir`, Cairo font
    subset, Arabic translations for all user-visible strings.
-7. **List View with many columns** — historically via widened `total_fields` options
-   (now native 50-column cap in v16) and horizontally scrollable, resizable columns.
+7. **List View with many columns** — on v16 via Frappe's native 50-column cap (`max_number_of_fields` in `list_view.js`/`list_settings.js`; Tag column spliced after slicing) and native list scrolling/resizing (`List View Settings` fields / List Filter layouts). Business Theme adds only keyboard accessibility on native handles; post-`2.0.1` it no longer wraps list scrolling or forces custom min-widths.
 8. **System Manager control** — only System Managers can create/edit themes or preview
    them; plain Desk users (e.g. Workspace Manager) get presentation only, never the
    DocType.
@@ -340,7 +348,7 @@ no `bench` installed, no `~/frappe-bench`. See §8.
 - `frappe/sessions.py` @ v16.62.2 — `extend_bootinfo` hook and `"bootinfo"` cache still
   in use (source-verified)
 - `frappe/permissions.py` @ v16.62.2 — `has_permission(print_logs=...)`, no
-  `raise_exception` (source-verified); `is_system_user` present (line 920)
+  `raise_exception` (source-verified); `is_system_user` present (`permissions.py:919–920`, checks cached `User.user_type == "System User"`)
 - `frappe/__init__.py` @ v16.62.2 — `whitelist(methods=...)`, `make_property_setter`,
   `clear_cache` (via `frappe.cache_manager`), `publish_realtime` (via `frappe.realtime`),
   `frappe.has_permission` with `throw=` (source-verified)
@@ -353,8 +361,17 @@ no `bench` installed, no `~/frappe-bench`. See §8.
 - `frappe/desk/doctype/list_view_settings/list_view_settings.json` @ v16.62.2 —
   `total_fields` **removed**; `frappe/public/js/frappe/list/list_view.js` and
   `list_settings.js` @ v16.62.2 — `max_number_of_fields = 50`, Tag column spliced after
-  slicing, native column-resize (`.list-col-resize-handle`) with 50–400px clamp and
-  persistence via `save_listview_settings` (source-verified)
+  slicing (`list_view.js:43,695–750`; `list_settings.js:15`; `layout_field_selector.js:10`), native
+  column-resize (`.list-col-resize-handle`) with 50–400px clamp (`list_view.js:1095,1109–1110`)
+  and `save_column_width` persistence (`list_view.js:1120–1172`): on default layout via
+  `save_listview_settings` (`frappe/desk/doctype/list_view_settings/list_view_settings.py:33–52` —
+  `List View Settings` is **not** a Single; rows live in `tabList View Settings` with `name = <DocType>`
+  and `fields` is one `Code` column holding a JSON array of `{fieldname, label, width?}` entries —
+  `fields[].width` is shorthand for `.width` inside parsed `fields` JSON, not a SQL column — and
+  `set_listview_fields` writes `in_list_view` Property Setters on the listed DocType, not on
+  `List View Settings` itself; `System Manager` only per `list_view_settings.json`); on non-default
+  `List Filter` layouts via `update_list_filter` (`list_filter.py:254`) updating that layout's `columns`
+  JSON (source-verified 2026-12-21)
 - `frappe/public/js/frappe/ui/sidebar/*` @ v16.62.2 — `.body-sidebar` markup,
   `sidebar-user-button`, `user_menu_options()`, `frappe.ui.Dropdown` + `MenuTree`
   (source-verified); `.desk-sidebar` class no longer rendered (grep: 0 hits)
@@ -375,9 +392,10 @@ no `bench` installed, no `~/frappe-bench`. See §8.
    - language switch from `#toolbar-user` prepend → `user_menu_options()` injection via
      the public-ish sidebar prototype, with retry+guards,
    - List View adapter: drop obsolete `total_fields` bump and `toggle_tags` patch;
-     enhance **native** resize handles with keyboard/a11y support; keep scroll container.
-3. Make the `total_fields` Property Setter extension a guarded no-op on v16 (native cap
-   is 50); keep the function for back-compat with the `after_migrate` hook.
+     enhance **native** resize handles with keyboard/a11y support (2026-12-03 plan kept the
+     `bt-scrollable-list` container; post-`2.0.1` hardening removed `bt-scrollable-list` and all
+     custom min-width math so only native Frappe list scrolling is used).
+3. ~~Make the `total_fields` Property Setter extension a guarded no-op on v16~~ *(2026-12-03 step — superseded in the post-`2.0.1` hardening: `business_theme/list_settings.py`, `test_list_settings.py` and the `after_install`/`after_migrate` hooks were **deleted completely**; Frappe's own `installer.py` / `after_install` / `after_migrate` mechanisms remain in v16 unchanged).*
 4. Replace deprecated APIs: `FrappeTestCase` → `IntegrationTestCase`;
    `frappe.cache()` → `frappe.cache`.
 5. Migrate Node test fixtures to the v16 contract; keep Chromium test skipped unless
@@ -389,3 +407,24 @@ no `bench` installed, no `~/frappe-bench`. See §8.
 
 See `V16_MIGRATION_PLAN.md` for the executable plan and `V16_COMPATIBILITY_REPORT.md`
 for the classified gap list.
+
+---
+
+## 12. Current architecture summary (post-`2.0.1` unreleased hardening, 2026-12-21)
+
+What this repository's `business_theme` Python package actually contains today (replacing the 2026-12-03 baseline tree in §3 for current readers):
+
+- **Python modules in `business_theme/`:**
+  - `theme.py` — `compile_theme`, `normalize_theme`, `json_object`, `SIDEBARS` (Minimal: Comfortable/Compact, untinted; Glassmorphism: Comfortable/Compact, tinted; Floating: Comfortable/Spacious, tinted; Expanded: Comfortable/Spacious, untinted; Compact/Comfortable/Spacious row heights 28/34/42px), `DEFAULT_PRIMARY` (`#176b68`) and WCAG on-primary contrast; `settings_json` keys `widget_radius` (int 0–32), `widget_padding` (int 4–32), `dashboard_gap` (int 4–32) checked with `type(val) is int`; `custom_css` allowlist of six selectors (emitted under `body.bt-desk`; `.desk-sidebar` keyword → `.body-sidebar`, `.standard-sidebar-item` under `.body-sidebar`, `.widget-title` → `.widget .widget-head .widget-label .widget-title`) and color/size/font-weight value allowlists; max 8192 chars on input and compiled CSS; pre-parse balance scan rejecting unclosed `{`/`/*`/strings (even though tinycss2 tolerates them) and `RecursionError` caught into `frappe.ValidationError` with line numbers; never mutates caller's dict.
+  - `workspace_theme.py` (`business_theme/business_theme/doctype/workspace_theme/`) — `WorkspaceTheme` controller with `default_slot = "active"` / `NULL` unique slot; demotion via `db.set_value` only on promotion; `invalidate_theme()` on `frappe.db.after_commit` **only for default-affecting changes** (promotion, presentation-field change on current default, unset default, trash of default); invalidation does only `frappe.cache.delete_value(CACHE_KEY)` (`business_theme:active:v1`, storing `(revision, payload)` with revision `(name, str(modified))`) and `frappe.publish_realtime("business_theme_changed")` — **never deletes the Redis `"bootinfo"` hash** (which per `frappe/sessions.py:171–179` is a Redis hash of per-user Desk boot dicts, not login sessions; sessions are stored in Redis hash `"session"` backed by `tabSessions` in MariaDB). `extend_bootinfo` sets `bootinfo["business_theme"]` only for `is_system_user()` (cached `User.user_type == "System User"`) and serves built-in defaults via `compile_theme({})` if `_active_theme()` raises (logging failure guarded). Frappe's `sessions.py:206–207` runs `extend_bootinfo` hooks on **every** boot request, including warm `bootinfo` cache hits — this is why invalidating `bootinfo` is unnecessary.
+  - `user_settings.py` — `@frappe.whitelist(methods=["POST"])` `set_user_language(language)` (method path `business_theme.user_settings.set_user_language`): rejects Guest with `PermissionError`, invalid/disabled/blank language with `ValidationError` (`Language` record with `enabled=1` must exist); updates only `User.language` for `frappe.session.user` via `frappe.db.set_value`, then `frappe.clear_cache(user=frappe.session.user)` — which runs `frappe.cache.hdel_names(user_cache_keys, user)` (`cache_manager.py:99–100`, `user_cache_keys` includes `"bootinfo"` and `"lang"`), removing **only that user's hash fields** (`hdel` per user key) and never the whole `"bootinfo"` hash or login sessions.
+  - `insights_theme.py` — `after_request` hook (registered in `hooks.py`) `attach_insights_theme(request=None, response=None)` (never raises; `try/except Exception` around the whole body with guarded logging; optional config `business_theme_insights` default `True`, `insights_path` default `"insights"` — non-string values return without touching the response; string values stripped of surrounding whitespace and `/` (`raw_path.strip().strip("/")`) with empty result falling back to `"insights"` (so `insights_path: "/"` → `/insights`)). Adds `<link id="bt-insights-theme" rel="stylesheet" href="/assets/business_theme/css/insights_theme.css?v=<sha256[:12]>">` immediately before `</head...>` (exact match `match.group(0)` preserved) and marks the `<html` prefix as `<html data-bt-insights="1" ...>` (original `HTML` casing and attributes such as `lang="en"` kept — e.g. `<HTML lang="en">` → `<HTML data-bt-insights="1" lang="en">`) on unencoded non-streamed `text/html` 200 `GET` responses whose path is exactly `/{path}` or starts with `/{path}/` (`path` from `insights_path`, default `"insights"`) and whose bytes contain `b"/assets/insights/frontend/"`, `b'id="app"'`, `b'id="modals"'` plus `<html` and `</head...>` and do not already contain `b"bt-insights-theme"`. Updates `Content-Length` to `str(len(out))`, removes `ETag` and `Content-MD5` if present, and never touches `Content-Security-Policy` or `Set-Cookie`.
+  - `hooks.py` — `app_include_css` (`business_theme.bundle.css`), `app_include_js` (`business_theme.bundle.js`), `extend_bootinfo` and `after_request` (`insights_theme.attach_insights_theme`). `after_install`/`after_migrate` hooks for `list_settings` are **gone**.
+  - `translations/ar.csv` — **52** Arabic translations (no header, unique msgids, LF); `workspace_theme.json` field descriptions and permissions (System Manager only, `sort_field: "modified"` on the DocType's own list view) unchanged; `Workspace Manager` role untouched (never seeded by this app).
+- **JavaScript/CSS:**
+  - `business_theme.bundle.js` — imports `business_theme_list.bundle.js` and `siraj_elevate.bundle.js` at top level; sets `lang`/`dir` and `bt-rtl`/`bt-ltr`/`bt-desk` classes; tab-local `preview`/`end_preview`; coalesced `refresh_active` not applied over open preview; single `business_theme_changed` realtime listener per page; language switch via `business_theme.user_settings.set_user_language` (`xcall`, dirty-form guard, single reload on success, error message without reload on failure).
+  - `business_theme_list.bundle.js` (v4) — wraps **only** `ListView.prototype.render_header` (idempotent even across subclass/double load); enhances only native handles Frappe rendered (`can_resize` per Frappe permissions), skipping Tag / `.tag-col`; keyboard arrows (10px / Shift 40px, 50–400px, RTL-aware), `Home`/double-click reset (`column_max_widths`, inline width/flex, `col.df.width` cleared, `save_column_width(fn, undefined)` delegated); skips `disable_scrolling`, `frappe.is_mobile()` and non-`List` views. No `setup_columns`/`refresh_columns` wrap, no `view.fields`/`view.columns`/`tags_shown` mutation, no `bt-scrollable-list` or `--bt-list-min-width`.
+  - `siraj_elevate.bundle.js` — matches `.sx-tabs` buttons by normalized label text (`geograph`/`الجغراف`, `relationship`/`علاق`, `structure`/`هيكل`/`هياكل` — see `docs/siraj-explorer-elevation.md` for exact stems) only on route `siraj-explorer` and inside `SCOPE`, prepends inline SVG idempotently without changing labels; `schedule()` runs at load and is registered for `DOMContentLoaded` (`{ once: true }`), router `change` and jQuery `page-change` — each call runs `try_decorate()` synchronously once and then schedules one coalesced 150 ms `setTimeout` follow-up (only on route `siraj-explorer` — `frappe.get_route()` must be a list starting with `"siraj-explorer"`).
+  - `business_theme/public/css/insights_theme.css` — isolated Insights stylesheet (`html[data-bt-insights]`). `business_theme.bundle.css` contains Desk design system (with `body.bt-desk .list-col-resize-handle:focus-visible`), Camera Archive 2.0 scoped rules, and the SIRAJ Explorer elevation section last; `.bt-scrollable-list` rules removed.
+- **Tag baseline clarity:** `HEAD` of this branch is commit `03f26a8` = lightweight tag **`v2.0.1`** (published `2026-12-13` UTC); the post-`v2.0.1` hardening is uncommitted working-tree changes on `2026-12-21`. Historical tag `v2.0.0` (`42b60fe`) was published `2026-12-04` UTC after `2026-12-03` validation runs.
+- **Verification status:** measured 2026-12-21 offline in this sandbox — **27/27** Python `unittest` tests in `tests/unit/` pass (need only `tinycss2` installed, no Frappe/MariaDB/Redis/bench), **41/41** Desk tests in `tests/desk` pass with `CHROMIUM_PATH` (32 pass / 9 skip without `CHROMIUM_PATH`), `npm audit` 0 vulnerabilities, pre-commit all hooks pass. The bench `IntegrationTestCase` (`workspace_theme/test_workspace_theme.py`, now defining 10 test methods vs 7 at tag `v2.0.1`) was rewritten for this contract but **not executed here** (no bench/MariaDB/Redis/Python 3.14 in sandbox); it is wired into CI's bench job (Frappe `v16.62.2`, MariaDB `11.8`, Python `3.14`, `test_site`), which has not been triggered from this workspace. Live SIRAJ and live Insights rendering were **not** verified.

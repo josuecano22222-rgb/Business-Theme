@@ -1,3 +1,5 @@
+// Unit tests for Frappe v16 native column handle keyboard adapter.
+// Context intentionally has NO `$` and NO timers (mirrors list bundle loading constraints).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -5,364 +7,457 @@ const test = require("node:test");
 const vm = require("node:vm");
 const { parseHTML } = require("linkedom");
 
+const root = path.resolve(__dirname, "../..");
 const source = fs.readFileSync(
-  path.join(
-    __dirname,
-    "../../business_theme/public/js/business_theme_list.bundle.js"
-  ),
+  path.join(root, "business_theme/public/js/business_theme_list.bundle.js"),
   "utf8"
 );
 
-// Mirrors Frappe v16.62.2's list_view.js: no total_fields; columns are sliced
-// to max_number_of_fields (50) by the framework; native header cells carry
-// data-fieldname and (except Tag/hidden columns) a .list-col-resize-handle.
-const baseColumns = [
-  { type: "Subject", df: { fieldname: "title", label: "Title" } },
-  { type: "Tag" },
-  { type: "Status" },
-  { type: "Field", df: { fieldname: "customer", label: "Customer" } },
-  { type: "Field", df: { fieldname: "name", label: "ID" } },
-];
-
-function environment() {
-  const { document, Event } = parseHTML(
-    "<html><head></head><body></body></html>"
+function setup() {
+  const { document, window } = parseHTML(
+    '<html><body><div class="result"></div></body></html>'
   );
-  const window = {
-    location: { host: "site.example" },
-    localStorage: {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("localStorage must not be used by the v16 adapter");
-      },
-    },
-  };
+  const container = document.querySelector(".result");
+
+  // Mirrors Frappe v16 list_view.js structure:
+  // - Subject has no hidden-xs; other non-tag cols carry hidden-xs.
+  // - Tag col is .tag-col.hide with NO native handle.
+  // - Status column is {type: "Status"} with NO col.df at all, while its DOM
+  //   header/row cells use data-fieldname="status_field".
+  const baseColumns = () => [
+    { type: "Subject", df: { fieldname: "subject", label: "Subject" } },
+    { type: "Tag", df: { fieldname: "_user_tags" } },
+    { type: "Status" },
+    { type: "Field", df: { fieldname: "customer", label: "Customer" } },
+    { type: "Field", df: { fieldname: "name", label: "ID" } },
+  ];
+
+  const fieldnameOf = (col) =>
+    col.type === "Status" ? "status_field" : col.df?.fieldname || "";
+
+  let setupCalls = 0;
+  let refreshCalls = 0;
+
   class ListView {
-    constructor() {
+    constructor(viewName = "List") {
+      this.view_name = viewName;
+      this.doctype = "Customer";
+      this.columns = baseColumns();
+      this.fields = [
+        ["subject", "Link"],
+        ["customer", "Link"],
+        ["name", "Data"],
+      ];
       this.column_max_widths = {};
-      this.tags_shown = false;
+      this.list_view_settings = {};
+      this.$result = {
+        0: container,
+        toggleClass() {
+          throw new Error("adapter must not call toggleClass on $result");
+        },
+        css() {
+          throw new Error("adapter must not call css on $result");
+        },
+      };
+      this.savedWidths = [];
     }
-    setup_columns() {
-      // v16 semantics: slice happens inside the framework with max 50 columns.
-      this.columns = baseColumns.slice();
-    }
+
     render_header() {
-      const header = this.$result[0].querySelector(".list-header-subject");
-      header.innerHTML = this.columns
-        .map((c) => {
-          const headerFieldname =
-            c.type === "Status" ? "status_field" : c.df?.fieldname;
+      if (this.keepDom) return;
+      const headerCells = this.columns
+        .map((col) => {
+          const fn = fieldnameOf(col);
+          const isSubject = col.type === "Subject";
+          const isTag = col.type === "Tag";
           const classes = [
             "list-row-col",
-            c.type === "Tag" ? "tag-col hide" : "",
-            c.type === "Subject" ? "list-subject" : "",
+            isSubject ? "list-subject level" : "",
+            isTag
+              ? "tag-col hide hidden-xs ellipsis"
+              : !isSubject
+                ? "hidden-xs"
+                : "",
           ]
             .filter(Boolean)
             .join(" ");
-          const handle =
-            headerFieldname && c.type !== "Tag"
-              ? '<div class="list-col-resize-handle"></div>'
-              : "";
-          return `<div class="${classes}" data-fieldname="${
-            headerFieldname || ""
-          }"><span>${c.type}</span>${handle}</div>`;
+          const handle = !isTag
+            ? '<div class="list-col-resize-handle"></div>'
+            : "";
+          return `<div class="${classes}" data-fieldname="${fn}"><span>${
+            col.df?.label || col.type
+          }</span>${handle}</div>`;
         })
         .join("");
-      // Linkedom reports zero geometry; pretend every cell is 150px wide so
-      // keyboard math is deterministic.
-      header.querySelectorAll(".list-row-col").forEach((cell) => {
-        cell.getBoundingClientRect = () => ({ width: 150 });
-      });
+      const rowCells = this.columns
+        .map((col) => {
+          const fn = fieldnameOf(col);
+          const isTag = col.type === "Tag";
+          const classes = isTag
+            ? "list-row-col tag-col hide hidden-xs ellipsis"
+            : col.type === "Subject"
+              ? "list-row-col list-subject ellipsis"
+              : "list-row-col hidden-xs ellipsis";
+          return `<div class="${classes}" data-fieldname="${fn}">value</div>`;
+        })
+        .join("");
+      container.innerHTML =
+        `<header class="level list-row-head text-muted"><div class="level-left list-header-subject">${headerCells}</div></header>` +
+        `<div class="list-row-container"><div class="level list-row"><div class="level-left">${rowCells}</div></div></div>`;
+      for (const cell of container.querySelectorAll(".list-row-col")) {
+        cell.getBoundingClientRect = () => ({
+          width: parseInt(cell.style.width || "150", 10) || 150,
+        });
+      }
     }
-    apply_column_widths() {
-      this.appliedCount = (this.appliedCount || 0) + 1;
+
+    setup_columns() {
+      setupCalls++;
     }
-    save_column_width(fieldname, width) {
-      (this.savedWidths ||= {})[fieldname] = width;
+
+    refresh_columns() {
+      refreshCalls++;
+      this.setup_columns();
     }
-    toggle_right_border() {
-      this.borderToggled = true;
-    }
-    refresh_columns(meta, settings) {
-      this.refreshed = [meta, settings, this.fields.slice()];
-      return Promise.resolve();
-    }
-    set_stats() {
-      this.fields.push("workflow_state");
-    }
-    async setup_fields() {
-      this.fields.push("new_field");
+
+    save_column_width(fn, width) {
+      this.savedWidths.push([fn, width]);
     }
   }
-  const frappe = { views: { ListView }, session: { user: "alice" } };
-  const context = vm.createContext({
+
+  const originalRenderHeader = ListView.prototype.render_header;
+  const originalSetupColumns = ListView.prototype.setup_columns;
+  const originalRefreshColumns = ListView.prototype.refresh_columns;
+
+  const frappe = { views: { ListView } };
+  const context = {
     frappe,
-    window,
+    window: { cur_list: null },
     document,
-    getComputedStyle: () => ({
-      direction: document.documentElement.dir || "ltr",
-    }),
-    __: (s, args) => (args ? s.replace("{0}", args[0]) : s),
-  });
+    getComputedStyle(el) {
+      let node = el;
+      while (node) {
+        if (node.getAttribute && node.getAttribute("dir")) {
+          return { direction: node.getAttribute("dir") };
+        }
+        node = node.parentNode;
+      }
+      return { direction: "ltr" };
+    },
+    __: (str, args) =>
+      String(str).replace(/\{(\d+)\}/g, (_, i) =>
+        args && args[i] !== undefined ? String(args[i]) : ""
+      ),
+  };
+  vm.createContext(context);
   vm.runInContext(source, context);
-  vm.runInContext(source, context); // hot reload must not wrap twice
-  function makeView(doctype = "Task", settings = { fields: "[]" }) {
-    const el = document.createElement("div");
-    el.innerHTML =
-      '<header class="list-row-head"><div class="list-header-subject"></div></header><div class="list-row-container"><div class="list-row"><div class="level-left"></div></div></div>';
-    document.body.appendChild(el);
-    const wrapper = {
-      0: el,
-      toggleClass: (name, enabled) => el.classList.toggle(name, enabled),
-      attr: (attrs) =>
-        Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)),
-    };
-    const view = new ListView();
-    view.fields = [];
-    view.view_name = "List";
-    view.doctype = doctype;
-    view.list_view_settings = settings;
-    view.$result = wrapper;
-    view.setup_columns();
-    view.render_header();
+  vm.runInContext(source, context); // double execution must stay idempotent
+
+  function makeView(viewName = "List") {
+    const view = new ListView(viewName);
+    context.window.cur_list = view;
     return view;
   }
-  function event(type, props = {}) {
-    const e = new Event(type, { bubbles: true, cancelable: true });
-    Object.assign(e, props);
-    return e;
-  }
-  function handleFor(view, fieldname) {
-    return view.$result[0].querySelector(
-      `.list-row-col[data-fieldname="${fieldname}"] .list-col-resize-handle`
+
+  const handleFor = (fieldname) =>
+    container.querySelector(
+      `.list-row-head .list-row-col[data-fieldname="${fieldname}"] .list-col-resize-handle`
     );
+  const cellsFor = (fieldname) =>
+    Array.from(
+      container.querySelectorAll(`.list-row-col[data-fieldname="${fieldname}"]`)
+    );
+  const headCells = (fieldname) =>
+    Array.from(
+      container.querySelectorAll(
+        `.list-row-head .list-row-col[data-fieldname="${fieldname}"]`
+      )
+    );
+  const rowCells = (fieldname) =>
+    Array.from(
+      container.querySelectorAll(
+        `.list-row .level-left .list-row-col[data-fieldname="${fieldname}"]`
+      )
+    );
+
+  function fireKey(el, key, shiftKey = false) {
+    const ev = new window.Event("keydown", { bubbles: true, cancelable: true });
+    ev.key = key;
+    ev.shiftKey = shiftKey;
+    el.dispatchEvent(ev);
+    return ev;
   }
+
+  function fireDblClick(el) {
+    const ev = new window.Event("dblclick", {
+      bubbles: true,
+      cancelable: true,
+    });
+    el.dispatchEvent(ev);
+    return ev;
+  }
+
   return {
-    document,
-    Event,
-    storage: window.localStorage,
+    window,
+    context,
+    container,
     ListView,
+    originalRenderHeader,
+    originalSetupColumns,
+    originalRefreshColumns,
     makeView,
-    event,
     handleFor,
+    cellsFor,
+    headCells,
+    rowCells,
+    fireKey,
+    fireDblClick,
+    getStats: () => ({ setupCalls, refreshCalls }),
   };
 }
 
-test("marks the scroll container without any total_fields involvement", () => {
-  const env = environment();
-  const view = env.makeView();
-  assert.equal(view.list_view_settings.total_fields, undefined);
-  assert.ok(view.$result[0].classList.contains("bt-scrollable-list"));
-  assert.equal(view.$result[0].getAttribute("role"), "region");
-  assert.equal(
-    view.$result[0].getAttribute("aria-label"),
-    "Scrollable list results"
+test("v4 adapter keeps native columns/fields/settings untouched and wraps only render_header", () => {
+  const env = setup();
+  const { ListView, container } = env;
+  assert.equal(ListView.prototype.__business_theme_list, true);
+  assert.equal(ListView.prototype.render_header.__bt_wrapped, true);
+  assert.equal(ListView.prototype.setup_columns, env.originalSetupColumns);
+  assert.equal(ListView.prototype.refresh_columns, env.originalRefreshColumns);
+  assert.notEqual(ListView.prototype.render_header, env.originalRenderHeader);
+
+  // Inherited wrapped render_header must not be double-wrapped on a subclass.
+  class SubListView extends ListView {}
+  const before = SubListView.prototype.render_header;
+  SubListView.prototype.render_header = before; // own property pointing at wrapped fn
+  env.context.frappe.views.ListView = SubListView;
+  env.context.frappe.business_theme_list.install();
+  assert.equal(SubListView.prototype.render_header, before);
+  env.context.frappe.views.ListView = ListView;
+
+  const view = env.makeView("List");
+  const fieldsBefore = JSON.stringify(view.fields);
+  const columnsBefore = view.columns.map((c) => c.df?.fieldname || c.type);
+  const tagsShownBefore = view.tags_shown;
+
+  view.render_header();
+  view.refresh_columns();
+  const stats = env.getStats();
+
+  assert.equal(container.classList.contains("bt-scrollable-list"), false);
+  assert.equal(container.style.getPropertyValue("--bt-list-min-width"), "");
+  assert.equal(container.getAttribute("role"), null);
+  assert.equal(container.getAttribute("tabindex"), null);
+  assert.equal(JSON.stringify(view.fields), fieldsBefore);
+  assert.deepEqual(
+    view.columns.map((c) => c.df?.fieldname || c.type),
+    columnsBefore
   );
-  // Subject 240 + Status 150 + Customer 150 + ID 150 = 690 + 4 gaps (60)
-  // = 750; plus 180 activity allowance. Tag is hidden by default.
+  assert.equal(view.tags_shown, tagsShownBefore);
   assert.equal(
-    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
-    "930px"
+    stats.refreshCalls,
+    1,
+    "refresh_columns runs directly once (not wrapped)"
   );
-  // No framework style tag is injected by the adapter anymore.
-  assert.equal(env.document.getElementById("bt-list-column-widths"), null);
+  assert.equal(
+    stats.setupCalls,
+    1,
+    "no parallel setup_columns side effects from adapter"
+  );
+
+  const d = env.context.frappe.business_theme_list.diagnostics();
+  assert.equal(d.version, "4");
+  assert.equal(d.patched, true);
+  assert.equal(d.active, true);
+  assert.equal(d.doctype, "Customer");
+  assert.equal(d.view, "List");
+  assert.equal(
+    d.handles,
+    4,
+    "Frappe rendered handles on the 4 non-Tag columns"
+  );
+  assert.equal(d.enhanced, 4);
 });
 
-test("native handles are enhanced with separator semantics and aria limits", () => {
-  const env = environment();
-  const view = env.makeView();
-  for (const fieldname of ["title", "status_field", "customer", "name"]) {
-    const handle = env.handleFor(view, fieldname);
-    assert.ok(handle, `handle exists for ${fieldname}`);
-    assert.equal(handle.getAttribute("role"), "separator");
-    assert.equal(handle.getAttribute("aria-orientation"), "vertical");
-    assert.equal(handle.getAttribute("aria-valuemin"), "50");
-    assert.equal(handle.getAttribute("aria-valuemax"), "400");
-    assert.equal(handle.getAttribute("aria-col-fieldname"), fieldname);
-    assert.equal(handle.getAttribute("tabindex"), "0");
-  }
+test("native handles receive keyboard semantics once; tag handles are skipped", () => {
+  const env = setup();
+  const view = env.makeView("List");
+  view.render_header();
+
+  const customerHandle = env.handleFor("customer");
+  assert.ok(customerHandle);
+  assert.equal(customerHandle.getAttribute("tabindex"), "0");
+  assert.equal(customerHandle.getAttribute("role"), "separator");
+  assert.equal(customerHandle.getAttribute("aria-orientation"), "vertical");
+  assert.equal(customerHandle.getAttribute("aria-valuemin"), "50");
+  assert.equal(customerHandle.getAttribute("aria-valuemax"), "400");
+  assert.equal(customerHandle.getAttribute("aria-valuenow"), "150");
+  assert.equal(customerHandle.getAttribute("data-bt-enhanced"), "1");
   assert.equal(
-    env.handleFor(view, "customer").getAttribute("aria-label"),
+    customerHandle.getAttribute("aria-label"),
     "Resize Customer column"
   );
-  // Tag columns never carry a handle.
-  assert.equal(
-    view.$result[0].querySelector(".tag-col .list-col-resize-handle"),
-    null
+  assert.ok(customerHandle.title.includes("Home"));
+
+  // Status col has NO col.df — label and fieldname come from type/Status fallback.
+  const statusHandle = env.handleFor("status_field");
+  assert.equal(statusHandle.getAttribute("aria-label"), "Resize Status column");
+  assert.equal(statusHandle.getAttribute("data-bt-enhanced"), "1");
+  assert.equal(env.handleFor("subject").getAttribute("data-bt-enhanced"), "1");
+
+  // Tag col header has NO handle from Frappe.
+  const tagCol = env.container.querySelector(
+    '.list-row-head .tag-col[data-fieldname="_user_tags"]'
   );
+  assert.equal(tagCol.querySelectorAll(".list-col-resize-handle").length, 0);
+
+  // Even a manually injected handle inside .tag-col is left alone.
+  const fakeTagHandle = env.container.ownerDocument.createElement("div");
+  fakeTagHandle.className = "list-col-resize-handle";
+  tagCol.appendChild(fakeTagHandle);
+  view.keepDom = true;
+  view.render_header();
+  assert.equal(fakeTagHandle.getAttribute("data-bt-enhanced"), null);
+  assert.equal(fakeTagHandle.getAttribute("tabindex"), null);
 });
 
-test("arrow keys resize via clamped native state and persist through save_column_width", () => {
-  const env = environment();
-  const view = env.makeView();
-  const handle = env.handleFor(view, "customer");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
+test("Arrow keys resize header + row cells together and save via Frappe's own API", () => {
+  const env = setup();
+  const view = env.makeView("List");
+  view.render_header();
+  const h = env.handleFor("customer");
+
+  const ev1 = env.fireKey(h, "ArrowRight");
+  assert.equal(ev1.defaultPrevented, true);
   assert.equal(view.column_max_widths.customer, 160);
-  assert.equal(view.savedWidths.customer, 160);
-  const cell = view.$result[0].querySelector(
-    '.list-row-col[data-fieldname="customer"]'
-  );
-  assert.equal(cell.style.width, "160px");
-  handle.dispatchEvent(
-    env.event("keydown", { key: "ArrowRight", shiftKey: true })
-  );
-  assert.equal(view.column_max_widths.customer, 200);
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
-  assert.equal(view.column_max_widths.customer, 190);
-  // Clamp at the native maximum.
-  for (let i = 0; i < 30; i++) {
-    handle.dispatchEvent(
-      env.event("keydown", { key: "ArrowRight", shiftKey: true })
-    );
+  for (const cell of env.cellsFor("customer")) {
+    assert.equal(cell.style.width, "160px");
+    assert.equal(cell.style.flex, "0 0 160px");
   }
+  assert.equal(env.headCells("customer").length, 1);
+  assert.equal(env.rowCells("customer").length, 1);
+  assert.equal(h.getAttribute("aria-valuenow"), "160");
+  assert.deepEqual(view.savedWidths[view.savedWidths.length - 1], [
+    "customer",
+    160,
+  ]);
+
+  env.fireKey(h, "ArrowRight", true); // Shift steps 40
+  assert.equal(view.column_max_widths.customer, 200);
+
+  for (let i = 0; i < 20; i++) env.fireKey(h, "ArrowRight", true);
   assert.equal(view.column_max_widths.customer, 400);
+  assert.equal(h.getAttribute("aria-valuenow"), "400");
+  for (let i = 0; i < 20; i++) env.fireKey(h, "ArrowLeft", true);
+  assert.equal(view.column_max_widths.customer, 50);
+  assert.equal(h.getAttribute("aria-valuenow"), "50");
+
+  // Home resets only this column and deletes df.width so native code won't re-apply.
+  view.column_max_widths.other_col = 210;
+  view.columns[3].df.width = 120;
+  env.fireKey(h, "Home");
+  assert.equal("customer" in view.column_max_widths, false);
+  assert.equal(view.column_max_widths.other_col, 210);
+  assert.equal("width" in view.columns[3].df, false);
+  for (const cell of env.cellsFor("customer")) {
+    assert.equal(cell.style.width, "");
+    assert.equal(cell.style.flex, "");
+  }
+  const last = view.savedWidths[view.savedWidths.length - 1];
+  assert.equal(last[0], "customer");
+  assert.equal(last.length, 2);
+  assert.equal(last[1], undefined);
+  assert.equal(h.getAttribute("aria-valuenow"), "150");
+
+  // Double-click reset (Home returned width to default 150, so +40 = 190).
+  env.fireKey(h, "ArrowRight", true);
+  assert.equal(view.column_max_widths.customer, 190);
+  view.columns[3].df.width = 190;
+  const dbl = env.fireDblClick(h);
+  assert.equal(dbl.defaultPrevented, true);
+  assert.equal("customer" in view.column_max_widths, false);
+  assert.equal("width" in view.columns[3].df, false);
+  for (const cell of env.cellsFor("customer")) {
+    assert.equal(cell.style.width, "");
+    assert.equal(cell.style.flex, "");
+  }
 });
 
-test("Home and double-click reset the native width state", () => {
-  const env = environment();
-  const view = env.makeView();
-  const handle = env.handleFor(view, "customer");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
-  assert.equal(view.column_max_widths.customer, 160);
-  handle.dispatchEvent(env.event("keydown", { key: "Home" }));
-  assert.equal(view.column_max_widths.customer, undefined);
-  assert.equal(view.savedWidths.customer, undefined);
-  const cell = view.$result[0].querySelector(
-    '.list-row-col[data-fieldname="customer"]'
+test("click on handle stops propagation to header column sort", () => {
+  const env = setup();
+  const view = env.makeView("List");
+  view.render_header();
+  const h = env.handleFor("customer");
+  let bubbled = 0;
+  env.container
+    .querySelector(".list-header-subject")
+    .addEventListener("click", () => {
+      bubbled++;
+    });
+  h.dispatchEvent(
+    new env.window.Event("click", { bubbles: true, cancelable: true })
   );
-  assert.equal(cell.style.width, "");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
-  handle.dispatchEvent(env.event("dblclick"));
-  assert.equal(view.column_max_widths.customer, undefined);
-});
-
-test("RTL arrows follow physical direction", () => {
-  const env = environment();
-  env.document.documentElement.dir = "rtl";
-  const view = env.makeView();
-  const handle = env.handleFor(view, "customer");
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowRight" }));
   assert.equal(
-    view.column_max_widths.customer,
-    140,
-    "ArrowRight shrinks the column in RTL"
+    bubbled,
+    0,
+    "handle click never bubbles up to sortable column label"
   );
-  handle.dispatchEvent(env.event("keydown", { key: "ArrowLeft" }));
+});
+
+test("RTL direction reverses arrow delta (ArrowRight shrinks 150->140)", () => {
+  const env = setup();
+  const view = env.makeView("List");
+  env.container.setAttribute("dir", "rtl");
+  view.render_header();
+  const h = env.handleFor("customer");
+  env.fireKey(h, "ArrowRight");
+  assert.equal(view.column_max_widths.customer, 140);
+  for (const cell of env.cellsFor("customer")) {
+    assert.equal(cell.style.width, "140px");
+  }
+  env.fireKey(h, "ArrowLeft");
   assert.equal(view.column_max_widths.customer, 150);
 });
 
-test("min-width tracks tag visibility and resized columns", () => {
-  const env = environment();
-  const view = env.makeView();
-  view.tags_shown = true;
-  view.render_header();
-  // Tag now counts: +165
-  assert.equal(
-    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
-    "1095px"
-  );
-  const handle = env.handleFor(view, "name");
-  handle.dispatchEvent(
-    env.event("keydown", { key: "ArrowRight", shiftKey: true })
-  );
-  // name 150 -> 190 (+40): min-width grows by 40
-  assert.equal(
-    view.$result[0].style.getPropertyValue("--bt-list-min-width"),
-    "1135px"
-  );
-});
+test("disable_scrolling, is_mobile() and non-List view_name prevent keyboard resizing", () => {
+  const env = setup();
 
-test("refresh_columns rebuilds query fields and retains workflow field before native refresh", async () => {
-  const env = environment();
-  const view = env.makeView();
-  view.fields = ["old_field"];
-  const meta = { name: "Example" };
-  const settings = { fields: '[{"fieldname":"customer"}]' };
-  await view.refresh_columns(meta, settings);
-  assert.equal(view.refreshed[0], meta);
-  assert.equal(view.refreshed[1], settings);
-  assert.deepEqual(Array.from(view.refreshed[2]), [
-    "workflow_state",
-    "new_field",
-  ]);
-});
-
-test("resize handle does not trigger header clicks", () => {
-  const env = environment();
-  const view = env.makeView();
-  let bubbled = 0;
-  view.$result[0]
-    .querySelector(".list-header-subject")
-    .addEventListener("click", () => bubbled++);
-  env.handleFor(view, "customer").dispatchEvent(env.event("click"));
-  assert.equal(bubbled, 0);
-});
-
-test("non-list views keep native behavior", () => {
-  const env = environment();
-  const view = env.makeView();
-  view.view_name = "Kanban";
-  view.setup_columns();
-  view.render_header();
-  assert.equal(view.$result[0].classList.contains("bt-scrollable-list"), false);
-  assert.equal(
-    view.$result[0].querySelector('[role="separator"]'),
-    null,
-    "handles are not enhanced outside the List view"
-  );
-});
-
-test("installs after late ListView loading and can patch a replacement class on navigation", () => {
-  const { document, Event } = parseHTML(
-    "<html><head></head><body></body></html>"
-  );
-  let routeChange;
-  const frappe = {
-    views: {},
-    session: { user: "alice" },
-    router: {
-      on: (_event, fn) => {
-        routeChange = fn;
-      },
-    },
-  };
-  const context = vm.createContext({
-    frappe,
-    document,
-    window: { location: { host: "example" } },
-    __: (s) => s,
-  });
-  vm.runInContext(source, context);
-  assert.equal(frappe.business_theme_list.diagnostics().patched, false);
-  class LateView {
-    setup_columns() {}
-    render_header() {}
-    refresh_columns() {}
+  // 1. list_view_settings.disable_scrolling = true (blocks arrows AND Home/dblclick)
+  {
+    const view = env.makeView("List");
+    view.list_view_settings = { disable_scrolling: true };
+    view.render_header();
+    const h = env.handleFor("customer");
+    env.fireKey(h, "ArrowRight");
+    env.fireKey(h, "ArrowLeft");
+    env.fireKey(h, "Home");
+    env.fireDblClick(h);
+    assert.deepEqual(view.column_max_widths, {});
+    assert.equal(view.savedWidths.length, 0);
+    assert.equal(env.cellsFor("customer")[0].style.width, "");
   }
-  frappe.views.ListView = LateView;
-  document.dispatchEvent(new Event("DOMContentLoaded"));
-  assert.equal(frappe.business_theme_list.diagnostics().patched, true);
-  const first = LateView.prototype.setup_columns;
-  routeChange();
-  assert.equal(
-    LateView.prototype.setup_columns,
-    first,
-    "retries must not wrap twice"
-  );
-  class Inherited extends LateView {}
-  frappe.views.ListView = Inherited;
-  routeChange();
-  assert.equal(
-    Inherited.prototype.setup_columns,
-    first,
-    "inherited adapter must not be wrapped twice"
-  );
-  class Replacement {
-    setup_columns() {}
-    render_header() {}
-    refresh_columns() {}
+
+  // 2. frappe.is_mobile() -> true (and restore after)
+  {
+    const view = env.makeView("List");
+    env.context.frappe.is_mobile = () => true;
+    try {
+      view.render_header();
+      const h = env.handleFor("customer");
+      env.fireKey(h, "ArrowRight");
+      env.fireKey(h, "Home");
+      assert.deepEqual(view.column_max_widths, {});
+      assert.equal(view.savedWidths.length, 0);
+    } finally {
+      delete env.context.frappe.is_mobile;
+    }
   }
-  frappe.views.ListView = Replacement;
-  routeChange();
-  assert.equal(Replacement.prototype.__business_theme_list, true);
+
+  // 3. Non-List view_name ("Kanban") is not enhanced.
+  {
+    const view = env.makeView("Kanban");
+    view.render_header();
+    const h = env.handleFor("customer");
+    assert.equal(h.getAttribute("data-bt-enhanced"), null);
+    const d = env.context.frappe.business_theme_list.diagnostics();
+    assert.equal(d.active, false);
+  }
 });
